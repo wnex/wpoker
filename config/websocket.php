@@ -14,7 +14,7 @@ $config = [
 	'port' => env('APP_SOCKET_PORT', '3000'),
 ];
 
-if (env('APP_ENV') === 'local') {
+if (env('APP_ENV') === 'local' || filter_var(env('WEBSOCKET_TLS', 'false'), FILTER_VALIDATE_BOOLEAN) === false) {
 	$config['context'] = [];
 	$config['transport'] = 'tcp';
 }

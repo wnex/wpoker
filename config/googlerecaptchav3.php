@@ -24,7 +24,7 @@ return [
     | Supported: true, false
     |
     */
-    'is_service_enabled' => true,
+    'is_service_enabled' => env('RECAPTCHA_ENABLED', false),
     /*
     |--------------------------------------------------------------------------
     | Host Name
