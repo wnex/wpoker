@@ -55,5 +55,10 @@ p:last-of-type {
 }
 
 .grecaptcha-badge { 
-	visibility: hidden;
+    visibility: hidden;
+}
+
+/* иконки из SVG-спрайта наследуют цвет текста: у символов нет своего fill */
+svg.bi {
+    fill: currentColor;
 }
