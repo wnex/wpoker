@@ -51,6 +51,7 @@ services:
     build:
       context: .
       dockerfile: docker/php.cli.dockerfile
+    image: wpoker-cli
     working_dir: /var/www/html
     volumes:
       - .:/var/www/html
@@ -73,9 +74,7 @@ services:
   # schedule:work крутится в цикле и сам запускает задачи по расписанию —
   # это штатный способ для контейнеров, cron внутри образа не нужен.
   scheduler:
-    build:
-      context: .
-      dockerfile: docker/php.cli.dockerfile
+    image: wpoker-cli
     working_dir: /var/www/html
     volumes:
       - .:/var/www/html

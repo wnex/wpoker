@@ -31,6 +31,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        //
+        // В проде приложение стоит за reverse proxy (Nginx Proxy Manager),
+        // который терминирует TLS. Сам Laravel получает обычный http-запрос,
+        // поэтому все ссылки и ассеты генерировались бы с http:// — браузер
+        // блокирует их как mixed content. Принудительно ставим https.
+        if ($this->app->environment('production')) {
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
     }
 }
