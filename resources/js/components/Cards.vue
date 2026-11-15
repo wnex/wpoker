@@ -1,5 +1,5 @@
 <template>
-	<div class="row mb-0 pt-0 g-2 g-md-4" :class="{'approve': approve}">
+	<div class="row mb-0 pt-0 gx-2 gx-md-3 gy-0" :class="{'approve': approve}">
 		<div v-if="room.isOwner" class="btn-toolbar col-12 d-flex justify-content-between align-items-center mb-2">
 			<div class="btn-group me-3" role="group">
 				<div class="btn-group" role="group">
@@ -32,7 +32,7 @@
 				<div class="flipper">
 					<div class="front" @click="cardShake(card.view)" :class="{'shake': card.shake}"></div>
 					<div class="back" :class="{'editable': editing}">
-						<div class="poker-card-front" :style="'background-color: '+card.color+';'" :class="{'shake': card.shake}"  @click.prevent="vote(card.point, card.view)">
+						<div class="poker-card-front" :style="'background-color: '+card.color+';'" :class="{'nudge': card.shake}"  @click.prevent="vote(card.point, card.view)">
 							<vue-markdown
 								v-if="!editing"
 								class="view"
@@ -333,10 +333,10 @@
 		transform: translate(-50%, -50%);
 	}
 
-	/* на телефоне карточка узкая — цифра 3.3rem не влезает */
+	/* на телефоне карточка узкая — цифру уменьшаем, но она остаётся читаемой */
 	@media (max-width: 576px) {
 		.poker-card-front div.view {
-			font-size: 1.5rem;
+			font-size: 2.4rem;
 		}
 		.poker-card-front {
 			outline-offset: -3px;
@@ -413,6 +413,18 @@
 	.shake {
 		animation: tilt-n-move-shaking2 .5s;
 		animation-iteration-count: infinite;
+	}
+
+	/* сторона с цифрой не трясётся: при выборе карточка мягко приподнимается */
+	.nudge {
+		animation: card-nudge .32s ease-out;
+		animation-iteration-count: 1;
+	}
+
+	@keyframes card-nudge {
+		0%   { transform: translateY(0) scale(1); }
+		45%  { transform: translateY(-4px) scale(1.02); }
+		100% { transform: translateY(0) scale(1); }
 	}
 
 	@keyframes shake {
