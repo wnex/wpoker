@@ -45,7 +45,7 @@ class TaskListScreen extends Screen
 
                 TD::make('text', 'Задача')
                     ->filter(TD::FILTER_TEXT)
-                    ->render(fn (Tasks $task) => Link::make(str($task->text)->limit(60))
+                    ->render(fn (Tasks $task) => Link::make((string) str($task->text)->limit(60))
                         ->route('platform.tasks.edit', $task)),
 
                 TD::make('room.name', 'Комната')

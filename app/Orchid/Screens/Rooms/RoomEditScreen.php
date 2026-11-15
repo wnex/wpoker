@@ -79,7 +79,7 @@ class RoomEditScreen extends Screen
 
             Layout::table('tasks', [
                 TD::make('id', 'ID')->width('70px'),
-                TD::make('text', 'Задача')->render(fn ($task) => str($task->text)->limit(70)),
+                TD::make('text', 'Задача')->render(fn ($task) => (string) str($task->text)->limit(70)),
                 TD::make('order', 'Порядок')->width('100px'),
                 TD::make('story_point', 'Оценка')->width('100px'),
             ]),
