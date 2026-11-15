@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Orchid\Filters\Filterable;
+use Orchid\Screen\AsSource;
 
 /**
  * App\Models\Connections
@@ -26,6 +28,10 @@ use Illuminate\Database\Eloquent\Model;
  * @mixin \Eloquent
  */
 class Connections extends Model {
+
+	use Filterable;
+	use AsSource;
+
 
 	/** @var array */
 	protected $fillable = ['id', 'uid', 'room_id', 'name', 'active', 'vote', 'data'];

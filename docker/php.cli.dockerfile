@@ -1,26 +1,26 @@
-FROM php:8.3-cli
+FROM php:8.5-cli
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    curl \
-    libpng-dev \
-    libjpeg-dev \
-    libfreetype6-dev \
-    libzip-dev \
-    libonig-dev \
-    libicu-dev \
-    zip \
-    unzip
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git \
+        curl \
+        unzip \
+        libicu-dev \
+        libzip-dev \
+        libonig-dev \
+    && docker-php-ext-install -j"$(nproc)" \
+        pdo_mysql \
+        mbstring \
+        intl \
+        pcntl \
+        bcmath \
+        zip \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install PHP extensions
-RUN docker-php-ext-install \
-    pdo_mysql \
-    mbstring \
-    intl \
-    #exif \
-    pcntl \
-    bcmath \
-    #gd \
-    zip
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# ждём базу, прежде чем поднимать воркеры
+COPY docker/wait-for-db.sh /usr/local/bin/wait-for-db
+RUN chmod 0755 /usr/local/bin/wait-for-db
 
 WORKDIR /var/www/html

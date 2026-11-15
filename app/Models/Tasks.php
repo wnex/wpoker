@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Database\Eloquent\Model;
+use Orchid\Filters\Filterable;
+use Orchid\Screen\AsSource;
 
 /**
  * App\Models\Tasks
@@ -32,6 +34,10 @@ use Illuminate\Database\Eloquent\Model;
  * @mixin \Eloquent
  */
 class Tasks extends Model {
+
+	use Filterable;
+	use AsSource;
+
 
 	/** @var array */
 	protected $fillable = ['text', 'order', 'story_point', 'story_point_view', 'room_id'];

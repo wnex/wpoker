@@ -1,36 +1,37 @@
-FROM php:8.3-fpm
+FROM php:8.5-fpm
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
-    libpng-dev \
-    libjpeg-dev \
-    libfreetype6-dev \
-    libzip-dev \
-    libonig-dev \
-    libicu-dev \
-    zip \
-    unzip
+ARG UID=1000
+ARG GID=1000
 
-# Install PHP extensions
-RUN docker-php-ext-install \
-    pdo_mysql \
-    mbstring \
-    intl \
-    #exif \
-    pcntl \
-    bcmath \
-    #gd \
-    zip
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git \
+        curl \
+        unzip \
+        libicu-dev \
+        libzip-dev \
+        libonig-dev \
+    && docker-php-ext-install -j"$(nproc)" \
+        pdo_mysql \
+        mbstring \
+        intl \
+        pcntl \
+        bcmath \
+        zip \
+        opcache \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install Composer
-RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Install Node.js 20
-RUN curl -sL https://deb.nodesource.com/setup_20.x | bash -
-RUN apt-get install -y nodejs
+# приводим www-data к uid/gid хоста, чтобы права на storage не разъезжались
+RUN groupmod -o -g "${GID}" www-data \
+    && usermod -o -u "${UID}" -g "${GID}" www-data
 
-USER app
+COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint
+RUN chmod 0755 /usr/local/bin/entrypoint
 
 WORKDIR /var/www/html
+
+ENTRYPOINT ["entrypoint"]
+CMD ["php-fpm", "-F"]

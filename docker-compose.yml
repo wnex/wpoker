@@ -1,61 +1,105 @@
+# Окружение проекта Planning Poker (wPoker).
+#
+#   cp .env.example .env
+#   docker compose up -d --build
+#
+# Значения ${...} берутся из .env в корне проекта.
+
+name: wpoker
+
 services:
-  nginx:
-    image: nginx:latest
-    ports:
-      - "8080:80"
-    volumes:
-      - ./docker/nginx.conf:/etc/nginx/nginx.conf
-      - .:/var/www/html
-    depends_on:
-      - mysql
-      - php-fpm
-      - php-daemon
-    links:
-      - mysql
-      - php-fpm
-      - php-daemon
-    labels:
-      - "traefik.http.routers.wpoker.rule=Host(`wpoker.local`)"
-    networks:
-      - traefik
-      - default
-
-  php-fpm:
+  # PHP-FPM: само приложение
+  app:
     build:
-      context: ./docker
-      dockerfile: php.local.dockerfile
-    ports:
-      - "5173:5173"
+      context: .
+      dockerfile: docker/php.dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    restart: unless-stopped
+    working_dir: /var/www/html
     volumes:
       - .:/var/www/html
-
-  mysql:
-    image: percona:5.7.26
     environment:
-      - MYSQL_ROOT_PASSWORD=root
-      - MYSQL_DATABASE=wpoker
-      - MYSQL_USER=wpoker
-      - MYSQL_PASSWORD=wpoker
-    ports:
-      - "8006:3306"
-    volumes:
-      - mysql-data:/var/lib/mysql
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-wpoker}
+      DB_USERNAME: ${DB_USERNAME:-wpoker}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "php -v > /dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
-  php-daemon:
-    build:
-      context: ./docker
-      dockerfile: php.cli.dockerfile
+  # nginx: точка входа, сюда смотрит внешний reverse proxy
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
     ports:
-      - "${APP_SOCKET_PORT:-3000}:${APP_SOCKET_PORT:-3000}"
-    command: php /app/artisan workman start
-    links:
-      - mysql
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - .:/var/www/html:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+
+  # WebSocket-шлюз (workerman). Браузер подключается напрямую на этот порт.
+  socket:
+    build:
+      context: .
+      dockerfile: docker/php.cli.dockerfile
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+    environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-wpoker}
+      DB_USERNAME: ${DB_USERNAME:-wpoker}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+    ports:
+      - "${SOCKET_PORT:-3000}:3000"
+    command: ["wait-for-db", "php", "/var/www/html/artisan", "workman", "start"]
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+
+  # База данных. Данные в именованном томе — переживают пересоздание контейнеров.
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:-wpoker}
+      MARIADB_USER: ${DB_USERNAME:-wpoker}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-secret}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # Сборка фронтенда для разработки (в проде не нужен: public/build лежит в git)
+  vite:
+    image: node:22-alpine
+    profiles: ["dev"]
+    working_dir: /app
     volumes:
       - .:/app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "${VITE_PORT:-5173}:5173"
 
 volumes:
-  mysql-data:
-
-networks:
-  traefik:
-    external: true
+  dbdata:

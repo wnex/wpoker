@@ -3,8 +3,8 @@
 namespace App;
 
 use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Orchid\Platform\Models\User as Authenticatable;
 
 /**
  * App\User
@@ -45,5 +45,7 @@ class User extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
+        // Orchid: права доступа хранятся в JSON-колонке и должны приводиться к массиву
+        'permissions'       => 'array',
     ];
 }

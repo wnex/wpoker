@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Database\Eloquent\Model;
+use Orchid\Filters\Filterable;
+use Orchid\Screen\AsSource;
 
 /**
  * App\Models\Rooms
@@ -36,6 +38,10 @@ use Illuminate\Database\Eloquent\Model;
  * @mixin \Eloquent
  */
 class Rooms extends Model {
+
+	use Filterable;
+	use AsSource;
+
 
 	/** @var array */
 	protected $fillable = ['name', 'owner', 'active_task_id', 'cardset'];

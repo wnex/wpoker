@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Database\Eloquent\Model;
+use Orchid\Filters\Filterable;
+use Orchid\Screen\AsSource;
 
 /**
  * App\Models\News
@@ -27,6 +29,10 @@ use Illuminate\Database\Eloquent\Model;
  * @mixin \Eloquent
  */
 class News extends Model {
+
+	use Filterable;
+	use AsSource;
+
 
 	/** @var array */
 	protected $fillable = ['title', 'text', 'active'];
