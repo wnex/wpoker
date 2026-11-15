@@ -11,11 +11,11 @@ if [ ! -f .env ]; then
     echo "[entrypoint] .env создан из .env.example"
 fi
 
-# зависимости (в образе composer уже есть)
-if [ ! -d vendor ]; then
-    echo "[entrypoint] composer install"
-    composer install --no-interaction --prefer-dist --no-progress
-fi
+# зависимости (в образе composer уже есть).
+# Запускаем всегда: если lock уже удовлетворён, composer выходит за секунды,
+# а вот старый vendor от другой версии фреймворка ломает приложение.
+echo "[entrypoint] composer install"
+composer install --no-interaction --prefer-dist --no-progress
 
 if [ -z "$(grep '^APP_KEY=.\+' .env || true)" ]; then
     php artisan key:generate --no-interaction --force || true

@@ -17,7 +17,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         pcntl \
         bcmath \
         zip \
-        opcache \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
