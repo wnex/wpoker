@@ -16,4 +16,14 @@ until php -r '
 done
 
 echo "[wait-for-db] база доступна"
+
+echo "[wait-for-db] ожидание vendor/autoload.php (composer install в контейнере app)"
+i=0
+while [ ! -f /var/www/html/vendor/autoload.php ]; do
+    i=$((i + 1))
+    [ "$i" -gt 150 ] && echo "[wait-for-db] так и не появился vendor, выходим" && exit 1
+    sleep 2
+done
+echo "[wait-for-db] зависимости на месте"
+
 exec "$@"

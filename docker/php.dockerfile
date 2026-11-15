@@ -28,7 +28,7 @@ RUN groupmod -o -g "${GID}" www-data \
 
 COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
-RUN chmod 0755 /usr/local/bin/entrypoint
+RUN sed -i 's/$//' /usr/local/bin/entrypoint && chmod 0755 /usr/local/bin/entrypoint
 
 WORKDIR /var/www/html
 

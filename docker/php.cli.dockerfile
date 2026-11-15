@@ -21,6 +21,6 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # ждём базу, прежде чем поднимать воркеры
 COPY docker/wait-for-db.sh /usr/local/bin/wait-for-db
-RUN chmod 0755 /usr/local/bin/wait-for-db
+RUN sed -i 's/$//' /usr/local/bin/wait-for-db && chmod 0755 /usr/local/bin/wait-for-db
 
 WORKDIR /var/www/html

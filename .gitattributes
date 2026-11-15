@@ -3,3 +3,7 @@
 *.scss linguist-vendored
 *.js linguist-vendored
 CHANGELOG.md export-ignore
+
+# shell-скрипты должны быть LF, иначе shebang ломается в Linux-контейнере
+docker/*.sh text eol=lf
+*.dockerfile text eol=lf

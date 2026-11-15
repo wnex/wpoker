@@ -11,11 +11,22 @@ if [ ! -f .env ]; then
     echo "[entrypoint] .env создан из .env.example"
 fi
 
-# зависимости (в образе composer уже есть).
-# Запускаем всегда: если lock уже удовлетворён, composer выходит за секунды,
-# а вот старый vendor от другой версии фреймворка ломает приложение.
-echo "[entrypoint] composer install"
-composer install --no-interaction --prefer-dist --no-progress
+# зависимости ставим, если их нет или composer.lock новее установленного набора.
+# Так старый vendor от другой версии фреймворка не подхватится, а обычный
+# перезапуск контейнера не тратит время на composer.
+need_install=0
+[ ! -f vendor/autoload.php ] && need_install=1
+[ ! -f vendor/composer/installed.json ] && need_install=1
+if [ -f vendor/composer/installed.json ] && [ composer.lock -nt vendor/composer/installed.json ]; then
+    need_install=1
+fi
+
+if [ "$need_install" = "1" ]; then
+    echo "[entrypoint] composer install"
+    composer install --no-interaction --prefer-dist --no-progress
+else
+    echo "[entrypoint] зависимости актуальны, composer пропущен"
+fi
 
 if [ -z "$(grep '^APP_KEY=.\+' .env || true)" ]; then
     php artisan key:generate --no-interaction --force || true
@@ -39,6 +50,18 @@ echo "[entrypoint] миграции"
 php artisan migrate --force --no-interaction
 
 [ -d public/storage ] || php artisan storage:link || true
+
+# кеш конфига/маршрутов/шаблонов: без него первый запрос компилирует blade
+# через bind-mount, а на Windows это десятки секунд. Шаблоны (storage/framework/views)
+# переживают перезапуск контейнера, поэтому компилируем их только когда кеша нет.
+echo "[entrypoint] кеширование конфига и маршрутов"
+php artisan config:cache --no-interaction || true
+php artisan event:cache --no-interaction || true
+php artisan route:cache --no-interaction || true
+if [ -z "$(ls -A storage/framework/views 2>/dev/null)" ]; then
+    echo "[entrypoint] первая компиляция шаблонов"
+    php artisan view:cache --no-interaction || true
+fi
 
 chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 
