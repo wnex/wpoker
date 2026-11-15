@@ -89,6 +89,7 @@ class TasksRepository implements TasksRepositoryInterface {
 					'action' => 'room.vote.start',
 					'stage' => $task->room->stage,
 					'task' => $task->room->activeTask()->first(),
+					'anonymous' => $task->room->roundIsAnonymous(),
 				]);
 			}
 
@@ -138,8 +139,9 @@ class TasksRepository implements TasksRepositoryInterface {
 				]);
 
 				if ($room->stage === \App\Enums\StagesOfRoom::vote AND $room->active_task_id !== $room->getNextTask()->id) {
-					$room->active_task_id = $room->getNextTask()->id;
-					$room->save();
+					// активная задача удалена: стартуем голосование по следующей
+					// и открываем её раунд (та же логика, что в VoteStart)
+					$next = $room->startVoteRound();
 
 					$this->rooms->sendToRoom($room->hash, [
 						'action' => 'room.vote.reset',
@@ -148,7 +150,8 @@ class TasksRepository implements TasksRepositoryInterface {
 					$this->rooms->sendToRoom($room->hash, [
 						'action' => 'room.vote.start',
 						'stage' => $room->stage,
-						'task' => $room->activeTask()->first(),
+						'task' => $next,
+						'anonymous' => $room->roundIsAnonymous(),
 					]);
 				}
 			}

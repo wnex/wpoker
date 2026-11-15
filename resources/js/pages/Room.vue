@@ -1,40 +1,30 @@
 <template>
 	<div class="row">
 		<div class="col-md-4 order-md-2 mb-4" style="position: inherit;">
-			<users-list :socket="socket" :users="users" :room="room" :average="average"></users-list>
+			<users-list :socket="socket" :users="users" :room="room" :average="average" :summary="summary"></users-list>
 
 			<chat :socket="socket" :room="room"></chat>
 		</div>
 		<div class="col-md-8 order-md-1">
-			<div class="d-flex justify-content-between align-items-center mb-3">
-				<div class="d-flex justify-content-between align-items-center gap-2">
-					<h4 v-if="!changeRoomNameSwitcher">{{room.name}}</h4>
-					<form v-if="room.isOwner && changeRoomNameSwitcher" @submit.prevent="saveRoomName">
-						<text-error :text="changeRoomNameErrorText"></text-error>
-						<div class="input-group">
-							<input type="text" v-model="room.name" class="form-control" :placeholder="$t('room.name_placeholder')">
-								<button type="submit" class="btn btn-secondary">{{ $t('home.save') }}</button>
-						</div>
-					</form>
+			<div class="room-header d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+				<h4 class="room-title mb-0">{{ room.name }}</h4>
 
-					<span
-						v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher"
-						class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"
-						@click="editRoomName"
-						:title="$t('room.edit_name')"
-						role="button"
-					>
-						<i class="fa fa-fw fa-pencil" aria-hidden="true"></i>
-					</span>
-					<span v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" @click="setPassword" :title="$t('room.set_password')">
-						<i class="fa fa-fw" :class="{'fa-unlock': !room.hasPassword, 'fa-lock': room.hasPassword}" aria-hidden="true"></i>
-					</span>
-					<span v-if="room.name !== '' && !room.isOwner" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button">
+				<!-- значков ровно столько, сколько нужно: имя и пароль живут в настройках -->
+				<div class="room-actions d-inline-flex flex-wrap align-items-center gap-2">
+					<span v-if="room.name !== '' && !room.isOwner" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" :title="$t('settings.password_state')">
 						<i class="fa" :class="{'fa-unlock': !room.hasPassword, 'fa-lock': room.hasPassword}" aria-hidden="true"></i>
 					</span>
-					<span v-if="room.name !== '' && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" data-bs-toggle="modal" data-bs-target="#qrcodeModal">
+					<span v-if="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" data-bs-toggle="modal" data-bs-target="#statsModal" @click="loadStats" :title="$t('stats.open')">
+						<i class="fa fa-fw fa-bar-chart" aria-hidden="true"></i>
+					</span>
+					<span v-if="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" data-bs-toggle="modal" data-bs-target="#qrcodeModal" :title="$t('room.share')">
 						<i class="fa fa-fw fa-share" aria-hidden="true"></i>
 					</span>
+					<span v-if="room.name !== '' && room.isOwner" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" data-bs-toggle="modal" data-bs-target="#settingsModal" :title="$t('settings.room')">
+						<i class="fa fa-fw fa-cog" aria-hidden="true"></i>
+					</span>
+					<span v-show="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"><stopwatch ref="stopwatch"></stopwatch></span>
+				</div>
 
 
 
@@ -56,12 +46,9 @@
 							</div>
 						</div>
 					</div>
-
-				</div>
-				<span v-show="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"><stopwatch ref="stopwatch"></stopwatch></span>
 			</div>
 
-			<cards ref="cards" :socket="socket" :canVote="canVote" :room="room" :users="users"></cards>
+			<cards ref="cards" :socket="socket" :canVote="canVote" :room="room" :users="users" :summary="summary"></cards>
 
 			<transition name="fade">
 				<div v-if="room.isOwner" class="d-flex gap-2 mb-3">
@@ -90,7 +77,22 @@
 			</transition>
 
 			<task-list ref="tasksList" :socket="socket" :room="room" @approve="onApprove"></task-list>
+
+			<transition name="fade">
+				<div v-if="allRated && statsTotals" class="alert alert-success mt-3">
+					<h5 class="mb-2">{{ $t('summary.all_rated', { count: statsTotals.tasks }) }}</h5>
+					<ul class="list-inline mb-2 small">
+						<li class="list-inline-item me-3">{{ $t('summary.total_time') }}: <strong>{{ humanTime(statsTotals.total_seconds) }}</strong></li>
+						<li class="list-inline-item me-3">{{ $t('summary.unanimous') }}: <strong>{{ statsTotals.unanimous_percent === null ? '—' : statsTotals.unanimous_percent + '%' }}</strong></li>
+						<li class="list-inline-item">{{ $t('summary.revoted') }}: <strong>{{ statsTotals.revoted }}</strong></li>
+					</ul>
+					<button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#statsModal" @click="loadStats">{{ $t('summary.open_stats') }}</button>
+				</div>
+			</transition>
 		</div>
+
+		<room-stats ref="stats" :socket="socket" :room="room" :stats="stats"></room-stats>
+		<room-settings ref="settings" :socket="socket" :room="room"></room-settings>
 	</div>
 </template>
 
@@ -100,7 +102,8 @@
 	import TaskList from '@/js/components/TaskList.vue';
 	import Cards from '@/js/components/Cards.vue';
 	import UsersList from '@/js/components/UsersList.vue';
-	import TextError from '@/js/components/TextError.vue';
+	import RoomStats from '@/js/components/RoomStats.vue';
+	import RoomSettings from '@/js/components/RoomSettings.vue';
 	import VueMarkdown from 'vue-markdown';
 	import QrcodeVue from 'qrcode.vue'
 
@@ -113,7 +116,8 @@
 			TaskList,
 			Cards,
 			UsersList,
-			TextError,
+			RoomStats,
+			RoomSettings,
 			VueMarkdown,
 			QrcodeVue,
 		},
@@ -129,16 +133,18 @@
 				isOwner: false,
 				hasPassword: false,
 				cardset: null,
+				anonymous: false,
+				settings: {},
 			},
 			users: [],
 			stage: 0,
 			average: null,
+			summary: null,
+			stats: null,
 			canVote: false,
 			soundStart: null,
 			soundFinal: null,
 			enterCountWrongPassword: 0,
-			changeRoomNameSwitcher: false,
-			changeRoomNameErrorText: null,
 		}),
 
 		created() {
@@ -200,6 +206,8 @@
 				this.room.task = data.task;
 				this.room.hasPassword = data.hasPassword;
 				this.room.cardset = data.cardset || {name: 'Default'};
+				this.room.anonymous = data.anonymous === true;
+				this.room.settings = data.settings || {};
 				this.hasVote = data.hasVote;
 				this.stage = data.stage;
 
@@ -209,12 +217,29 @@
 				this.$root.setTitle(this.room.name);
 				this.setUsers(data.users);
 				this.saveVisitHistory();
+
+				// раскрытый раунд восстанавливается и после перезагрузки страницы
+				this.applySummary(data.summary);
+
+				if (data.revealed) {
+					this.canVote = false;
+					this.stage = 2;
+
+					if (this.room.isOwner) {
+						this.$nextTick(() => {
+							this.$refs.cards.startApprove();
+						});
+					}
+				}
+
+				this.loadStats();
 			});
 
 			this.socket.listener('room.update', (data) => {
 				this.room.name = data.name;
 				this.room.hasPassword = data.hasPassword;
 				this.room.cardset = data.cardset || {name: 'Default'};
+				this.room.settings = data.settings || this.room.settings;
 				this.$root.setTitle(this.room.name);
 				this.room.isOwner = data.owner_client_id == this.room.clientId;
 
@@ -263,6 +288,8 @@
 			this.socket.listener('room.vote.start', (data) => {
 				this.stage = data.stage;
 				this.room.task = data.task;
+				this.room.anonymous = data.anonymous === true;
+				this.applySummary(null);
 
 				this.soundStart.pause();
 				this.soundStart.currentTime = 0;
@@ -272,8 +299,10 @@
 			this.socket.listener('room.vote.revote', (data) => {
 				this.stage = data.stage;
 				this.room.task = data.task;
+				this.room.anonymous = data.anonymous === true;
 
 				this.average = null;
+				this.applySummary(null);
 				for (var i = 0; i < this.users.length; i++) {
 					this.$set(this.users[i], 'vote', undefined);
 					this.$set(this.users[i], 'voteView', undefined);
@@ -319,8 +348,15 @@
 				this.canVote = false;
 				this.stage = 2;
 
+				if (data.anonymous !== undefined) {
+					this.room.anonymous = data.anonymous === true;
+				}
+
 				this.setUsers(data.users);
-				this.average = this.getAverage();
+				this.applySummary(data.summary);
+
+				// агрегат есть всегда; пересчёт на клиенте — запасной путь
+				this.average = this.summary ? this.summary.average : this.getAverage();
 
 				if (this.room.isOwner) {
 					this.$refs.cards.startApprove();
@@ -330,6 +366,7 @@
 			this.socket.listener('room.vote.reset', (data) => {
 				this.stage = 0;
 				this.average = null;
+				this.applySummary(null);
 				for (var i = 0; i < this.users.length; i++) {
 					this.$set(this.users[i], 'vote', undefined);
 					this.$set(this.users[i], 'voteView', undefined);
@@ -374,12 +411,50 @@
 				}
 			});
 
+			// статистика пересчитывается на сервере, клиент только перезапрашивает
+			this.socket.listener('room.task.approve', (data) => {
+				this.loadStats();
+			});
+
+			this.socket.listener('room.task.remove', (data) => {
+				this.loadStats();
+			});
+
 			this.socket.endGroup();
 		},
 
 		methods: {
 			onApprove() {
 				this.$refs.stopwatch.stopTimer();
+			},
+
+			// агрегат раскрытого раунда (и в анонимном режиме, и в обычном)
+			applySummary(summary) {
+				this.summary = summary || null;
+			},
+
+			loadStats() {
+				this.socket.request('stats.get', {
+					room: this.hash,
+				})
+					.then((result) => {
+						this.stats = result.data;
+					});
+			},
+
+			humanTime(seconds) {
+				if (seconds === null || seconds === undefined) {
+					return '—';
+				}
+
+				let minutes = Math.floor(seconds / 60),
+					rest = seconds % 60;
+
+				if (minutes === 0) {
+					return rest + ' ' + this.$t('stats.seconds');
+				}
+
+				return minutes + ' ' + this.$t('stats.minutes') + (rest > 0 ? ' ' + rest + ' ' + this.$t('stats.seconds') : '');
 			},
 
 			enterRoom() {
@@ -440,14 +515,19 @@
 			getAverage() {
 				let amount = 0,
 					count = 0;
+
 				for (var i = 0; i < this.users.length; i++) {
-					if (this.users[i]['hasVote'] && this.users[i]['vote'] != 0) {
-						amount += parseFloat(this.users[i]['vote']);
+					let vote = parseFloat(this.users[i]['vote']);
+
+					// в анонимном режиме у участников нет оценок — тогда среднего нет,
+					// а не NaN (раньше это давало «Средняя оценка: NaN» и пустой график)
+					if (this.users[i]['hasVote'] && !isNaN(vote) && vote != 0) {
+						amount += vote;
 						count++;
 					}
 				}
 
-				if (count === 0) return 0;
+				if (count === 0) return null;
 
 				return Math.round(amount/count*100) / 100;
 			},
@@ -459,45 +539,6 @@
 					if (this.users[i].id === this.room.clientId) {
 						this.users[i].isSelf = true;
 					}
-				}
-			},
-
-			setPassword() {
-				if (this.room.isOwner) {
-					let password = prompt(this.$t('prompts.room_password'));
-
-					if (password !== null) {
-						let promise = this.socket.request('room.update', {
-							id: this.room.id,
-							owner: this.$root.getUser(),
-							password: password,
-						});
-					}
-				}
-			},
-
-			editRoomName() {
-				if (this.room.isOwner) {
-					this.changeRoomNameSwitcher = true;
-				}
-			},
-
-			saveRoomName() {
-				if (this.room.isOwner) {
-					if (this.room.name === null || this.room.name.length === 0) {
-						this.changeRoomNameErrorText = this.$t('errors.empty_name');
-						return;
-					}
-
-					this.changeRoomNameErrorText = null;
-
-					let promise = this.socket.request('room.update', {
-						id: this.room.id,
-						owner: this.$root.getUser(),
-						name: this.room.name,
-					}).then((result) => {
-						this.changeRoomNameSwitcher = false;
-					});
 				}
 			},
 
@@ -543,6 +584,19 @@
 		},
 
 		computed: {
+			// все задачи комнаты получили подтверждённую оценку (комната при этом не завершается)
+			allRated() {
+				if (!this.$refs.tasksList) {
+					return false;
+				}
+
+				return this.$refs.tasksList.tasks.length > 0 && !this.$refs.tasksList.haveUnratedTasks;
+			},
+
+			statsTotals() {
+				return this.stats ? this.stats.totals : null;
+			},
+
 			canNextButton() {
 				return this.stage === 2 && this.$refs.tasksList.haveUnratedTasks && !this.$refs.cards.approve;
 			},
@@ -574,6 +628,17 @@
 </script>
 
 <style scoped>
+	.room-title {
+		/* длинное название переносится внутри своего блока, а не разбрасывает значки */
+		flex: 1 1 12rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.room-actions {
+		flex: 0 0 auto;
+	}
+
 	.fade-enter-active {
 		transition: all .5s;
 	}

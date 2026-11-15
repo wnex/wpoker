@@ -33,6 +33,27 @@ class RoomsControllerTest extends TestCase
 	 * @test
 	 * @return void
 	 */
+	public function UpdateSettingsMethodTest()
+	{
+		$params = [
+			'id' => rand(1, 10000),
+			'owner' => md5((string)time()),
+			'settings' => ['anonymous' => true],
+		];
+		$repository = $this->createMock(\App\Repositories\RoomsRepositoryInterface::class);
+		// настройки комнаты идут в репозиторий как есть
+		$repository->expects($this->once())->method('update')->with($params)->willReturn(new Rooms);
+		$this->app->instance(\App\Repositories\RoomsRepositoryInterface::class, $repository);
+
+		$response = $this->app->call('\App\Http\Controllers\RoomsController@update', ['params' => $params]);
+
+		$this->assertTrue($response instanceof Rooms);
+	}
+
+	/**
+	 * @test
+	 * @return void
+	 */
 	public function DeleteMethodTest()
 	{
 		$params = [

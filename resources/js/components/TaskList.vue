@@ -45,51 +45,65 @@
 					<li
 						v-for="task in tasks"
 						:key="task.id"
-						class="list-group-item d-flex justify-content-between lh-condensed task"
+						class="list-group-item d-flex justify-content-between align-items-start lh-condensed task"
 						:class="{'list-group-item-secondary': task.story_point_view, 'list-group-item-primary': task.id === (room.task ? room.task.id : 0)}"
 					>
-						<div>
-							<span class="text-muted">#{{task.order}}</span>
+						<span class="task-order text-muted">#{{task.order}}</span>
+
+						<div class="task-text">
 							<vue-markdown :html="false" :anchorAttributes="anchorAttributes" :source="task.text"></vue-markdown>
 						</div>
-						
-						<span class="control text-muted">
-							<span v-if="room.isOwner" class="control-owner">
-								<i class="fa fa-fw fa-align-justify handle" :title="$t('tasks.sort')"></i>
-								<i class="fa fa-fw fa-pencil button-icon" :title="$t('tasks.edit')" @click.stop="editInit(task.id)"></i>
-								<i class="fa fa-fw fa-trash-o button-icon" :title="$t('tasks.delete')" @click="remove(task.id)"></i>
-							</span>
-							<span v-if="task.story_point_view && !room.isOwner" class="story-point" :title="$t('tasks.story_points')">
-								<vue-markdown
-									class="view"
-									:html="false"
-									:anchorAttributes="anchorAttributes"
-									:source="task.story_point_view"
-								></vue-markdown>
-							</span>
-							<div v-if="task.story_point_view && room.isOwner" class="btn-group" role="group">
-								<div class="btn-group" role="group">
-									<span class="story-point btn btn-primary dropdown-toggle" :title="$t('tasks.story_points')" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-										<vue-markdown
-											class="view"
-											:html="false"
-											:anchorAttributes="anchorAttributes"
-											:source="task.story_point_view"
-										></vue-markdown>
-									</span>
-									<div class="dropdown-menu">
-										<button v-for="(card, index) in cards" :key="index" @click="editStoryPoint(task.id, card.point, card.view)" class="dropdown-item btn-sm" type="button">
+
+						<div class="task-side">
+							<span class="control text-muted">
+								<span v-if="room.isOwner" class="control-owner">
+									<i class="fa fa-fw fa-align-justify handle" :title="$t('tasks.sort')"></i>
+									<i class="fa fa-fw fa-pencil button-icon" :title="$t('tasks.edit')" @click.stop="editInit(task.id)"></i>
+									<i class="fa fa-fw fa-trash-o button-icon" :title="$t('tasks.delete')" @click="remove(task.id)"></i>
+								</span>
+								<span v-if="task.story_point_view && !room.isOwner" class="story-point" :title="$t('tasks.story_points')">
+									<vue-markdown
+										class="view"
+										:html="false"
+										:anchorAttributes="anchorAttributes"
+										:source="task.story_point_view"
+									></vue-markdown>
+								</span>
+								<div v-if="task.story_point_view && room.isOwner" class="btn-group" role="group">
+									<div class="btn-group" role="group">
+										<span class="story-point btn btn-primary dropdown-toggle" :title="$t('tasks.story_points')" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
 											<vue-markdown
 												class="view"
 												:html="false"
 												:anchorAttributes="anchorAttributes"
-												:source="card.view"
+												:source="task.story_point_view"
 											></vue-markdown>
-										</button>
+										</span>
+										<div class="dropdown-menu">
+											<button v-for="(card, index) in cards" :key="index" @click="editStoryPoint(task.id, card.point, card.view)" class="dropdown-item btn-sm" type="button">
+												<vue-markdown
+													class="view"
+													:html="false"
+													:anchorAttributes="anchorAttributes"
+													:source="card.view"
+												></vue-markdown>
+											</button>
+										</div>
 									</div>
 								</div>
-							</div>
-						</span>
+							</span>
+
+							<span class="task-reactions">
+								<span v-if="uncertain(task)" class="reaction-mark" :title="$t('tasks.needs_attention')">
+									<i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+								</span>
+								<task-reactions
+									:counts="task.reaction_counts || {}"
+									:mine="myReactions[task.id] || []"
+									@toggle="toggleReaction(task.id, $event)"
+								></task-reactions>
+							</span>
+						</div>
 					</li>
 				</transition-group>
 			</draggable>
@@ -101,6 +115,7 @@
 	import VueMarkdown from 'vue-markdown';
 	import Draggable from 'vuedraggable';
 	import TaskForm from '@/js/components/TaskForm.vue';
+	import TaskReactions from '@/js/components/TaskReactions.vue';
 	import CardSets from '@/js/modules/CardSets.ts';
 
 	import Prism from 'prismjs';
@@ -117,12 +132,14 @@
 			VueMarkdown,
 			Draggable,
 			TaskForm,
+			TaskReactions,
 		},
 
 		data: () => ({
 			drag: false,
 			text: '',
 			tasks: [],
+			myReactions: {},
 			edit: {
 				enabled: false,
 				text: '',
@@ -183,6 +200,21 @@
 				this.$emit('approve', data);
 			});
 
+			this.socket.listener('room.task.reactions', (data) => {
+				for (var i = 0; i < this.tasks.length; i++) {
+					if (this.tasks[i].id === data.id) {
+						this.$set(this.tasks[i], 'reaction_counts', data.reactions || {});
+						this.save();
+						break;
+					}
+				}
+			});
+
+			this.socket.listener('room.task.reactions.you', (data) => {
+				this.$set(this.myReactions, data.id, data.reactions || []);
+				this.saveReactions();
+			});
+
 			this.socket.endGroup();
 		},
 
@@ -196,13 +228,49 @@
 					this.tasks = JSON.parse(localStorage['tasks-'+this.room.hash]);
 				}
 
+				if (localStorage['reactions-'+this.room.hash]) {
+					this.myReactions = JSON.parse(localStorage['reactions-'+this.room.hash]);
+				}
+
 				let promise = this.socket.request('task.get', {
 					room: this.room.hash,
 				})
 					.then((result) => {
 						this.tasks = result.data;
 						this.tasksSort();
+						this.collectMyReactions();
 					});
+			},
+
+			// свои реакции: приходят только этому клиенту (task.get → my_reactions)
+			collectMyReactions() {
+				for (var i = 0; i < this.tasks.length; i++) {
+					if (this.tasks[i].my_reactions !== undefined) {
+						this.$set(this.myReactions, this.tasks[i].id, this.tasks[i].my_reactions);
+					}
+				}
+
+				this.saveReactions();
+			},
+
+			saveReactions() {
+				localStorage['reactions-'+this.room.hash] = JSON.stringify(this.myReactions);
+			},
+
+			toggleReaction(id, code) {
+				this.socket.send({
+					'action': 'room.reaction.toggle',
+					'room': this.room.hash,
+					'id': id,
+					'view': code,
+				});
+			},
+
+			// несколько отметок «непонятно»/«риск» — задача требует внимания
+			uncertain(task) {
+				let counts = task.reaction_counts || {};
+
+				return (counts.think || 0) + (counts.risk || 0) >= 2;
 			},
 
 			startDrag() {
@@ -423,13 +491,55 @@
 	.button-icon {
 		cursor: pointer;
 	}
-	.control {
-		position: absolute;
-		top: 10px;
-		right: 10px;
-	}
 	.task {
 		padding: 10px;
+		gap: .5rem;
+	}
+	.task-order {
+		flex: 0 0 auto;
+		line-height: 1.5;
+	}
+	.task-text {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	/* последний абзац markdown не добавляет лишнюю высоту строке */
+	.task-text >>> p:last-of-type {
+		margin-bottom: 0;
+	}
+	/* правая колонка: управление задачей сверху, реакции под ним */
+	.task-side {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: .25rem;
+		flex: 0 0 auto;
+		margin-left: auto;
+	}
+	.control {
+		display: inline-flex;
+		align-items: center;
+		gap: .25rem;
+		position: static;
+	}
+	.task-reactions {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: .25rem;
+	}
+	/* индикатор «нужно внимание» — та же форма, что у реакций */
+	.reaction-mark {
+		display: inline-flex;
+		align-items: center;
+		height: 22px;
+		padding: 0 8px;
+		font-size: .75rem;
+		line-height: 1;
+		border-radius: 999px;
+		background-color: var(--bs-warning-bg-subtle);
+		color: var(--bs-warning-text-emphasis);
 	}
 	.task-complite {
 		background-color: #eef6ff;
@@ -452,6 +562,16 @@
 	}
 	.task:hover .control-owner {
 		opacity: 1;
+	}
+
+	/* на телефоне правая колонка переносится под текст, чтобы текст не сжимался в столбик */
+	@media (max-width: 576px) {
+		.task {
+			flex-wrap: wrap;
+		}
+		.task-text {
+			min-width: 45%;
+		}
 	}
 
 	.fade-enter-active {

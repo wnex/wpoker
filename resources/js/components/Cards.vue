@@ -91,7 +91,7 @@
 	import Editable from '@/js/components/Editable.vue';
 
 	export default {
-		props: ['socket', 'canVote', 'room', 'users'],
+		props: ['socket', 'canVote', 'room', 'users', 'summary'],
 
 		components: {
 			Editable,
@@ -229,6 +229,17 @@
 			},
 
 			isApprove(view) {
+				// в анонимном режиме индивидуальных оценок нет — подсвечиваем по агрегату
+				if (this.summary && this.summary.counts) {
+					return (this.summary.counts[view] || 0) > 0;
+				}
+
+				// агрегата нет (раунд без записи): в режиме подтверждения открываем
+				// все карты, иначе владельцу нечего нажать и подтвердить оценку
+				if (this.approve) {
+					return true;
+				}
+
 				for (let i = 0; i < this.users.length; i++) {
 					const user = this.users[i];
 					if (user.voteView === view)

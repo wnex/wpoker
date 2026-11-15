@@ -11,12 +11,14 @@
 			<small v-if="!user.hasVote" class="text-muted">{{ $t('users.spectator') }}</small>
 		</div>
 		<span v-if="!changeNameSwitcher" class="text-muted d-flex panel-buttons">
-			<span v-if="user.vote === undefined && user.isVoted" class="empty-card ms-1"></span>
-			<vue-markdown
-				class="badge user-control text-bg-primary ms-1"
-				:html="false"
-				:source="user.voteView"
-			></vue-markdown>
+			<template v-if="!room.anonymous">
+				<span v-if="user.vote === undefined && user.isVoted" class="empty-card ms-1"></span>
+				<vue-markdown
+					class="badge user-control text-bg-primary ms-1"
+					:html="false"
+					:source="user.voteView"
+				></vue-markdown>
+			</template>
 
 			<div v-if="user.isSelf || room.isOwner" class="btn-group dropleft" role="group">
 				<button type="button" class="btn badge pe-0 user-control pointer" title="" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">

@@ -10,19 +10,22 @@
 
 | Что | Файлы |
 |---|---|
-| Адаптеры socket-запросов | `app/Http/Controllers/{Rooms,Tasks,News,Captcha}Controller.php` |
+| Адаптеры socket-запросов | `app/Http/Controllers/{Rooms,Tasks,News,Captcha,Stats}Controller.php` |
 | Правила работы с данными | `app/Repositories/{RoomsRepository,TasksRepository}.php` + интерфейсы, привязка в `app/Providers/AppServiceProvider.php` |
 | Модели и схема | `app/Models/{Rooms,Tasks,Connections,News}.php`, `database/migrations/*` |
+| Расчёт статистики, рекордов и инсайтов | `app/Services/RoomStats.php` |
+| Правила командных событий | `app/Services/TeamEvents.php` |
 | Стадии комнаты | `app/Enums/StagesOfRoom.php` (`wait = 0`, `vote = 1`, `result = 2`) |
 | Действия реального времени | `app/Listeners/Room/*` |
 | Запирание «забытых» комнат | `app/Console/Commands/LockStaleRooms.php`, расписание в `app/Console/Kernel.php` |
 
 ## Данные
 
-**`rooms`** — комната: `name` (50), `hash` (UUID, уникальный, маршрутный ключ `/room/{hash}`), `stage`, `owner` (uid владельца, 64), `password` (50, nullable), `cardset` (JSON, nullable), `active_task_id` (FK на `tasks`, `ON DELETE SET NULL`), `created_at/updated_at`.
+**`rooms`** — комната: `name` (50), `hash` (UUID, уникальный, маршрутный ключ `/room/{hash}`), `stage`, `owner` (uid владельца, 64), `password` (50, nullable), `cardset` (JSON, nullable), `settings` (JSON, nullable), `active_task_id` (FK на `tasks`, `ON DELETE SET NULL`), `created_at/updated_at`.
 Значения `cardset`: либо `{name: "<название>"}` для встроенного набора, либо `{name: "Custom", cards: [{point, view, color}, ...]}` для своего.
+Ключи `settings`: `anonymous` — запрошенный владельцем режим анонимного голосования; `anonymous_active` — режим, применённый к текущему раунду (копируется из `anonymous` в `VoteStart`, поэтому настройка действует со следующего раунда); `events` — показывать ли командные события (по умолчанию `true`). Чтение и запись — через `Rooms::setting()`, `Rooms::setSetting()`.
 
-**`tasks`** — задача: `text`, `order` (маленькое число, порядок в списке), `room_id` (FK на `rooms`, `ON DELETE CASCADE`), `story_point` (строка 50, nullable), `story_point_view` (строка 50, nullable). Оценка хранится строкой, чтобы допускать подписи вида `1/2`, `?`, `skipped`.
+**`tasks`** — задача: `text`, `order` (маленькое число, порядок в списке), `room_id` (FK на `rooms`, `ON DELETE CASCADE`), `story_point` (строка 50, nullable), `story_point_view` (строка 50, nullable), `reactions` (JSON, nullable), `rounds` (JSON, nullable). Оценка хранится строкой, чтобы допускать подписи вида `1/2`, `?`, `skipped`; `reactions` и `rounds` наружу не отдаются (`$hidden`), клиент видит только производный счётчик `reaction_counts`.
 
 **`connections`** — подключение (реестр присутствия): `id` (client_id шлюза, строка 20), `uid` (64), `room_id` (hash комнаты, 36; пустая строка = вне комнаты), `name` (150), `active` (bool), `vote` (JSON), `data` (JSON). Внешних ключей нет.
 
@@ -35,6 +38,18 @@
 - `has_vote` — право голосовать (можно выключить участнику или себе);
 - `is_voted` — проголосовал ли (используется при восстановлении сессии);
 - `value` / `view` — числовая оценка и её подпись.
+
+## Раунды голосования, анонимность и реакции
+
+Три механизма, добавленные расширением 2026-11-15 (ADR-0007); все данные — в уже описанных таблицах.
+
+**Раунд** — один цикл голосования по задаче. Хранится в `tasks.rounds` (JSON-массив, не более `Tasks::ROUNDS_LIMIT` = 50 последних записей, поля: `started`, `revealed`, `voters`, `counts` (`view → n`), `points` (`view → point`), `average`, `cancelled`, `approved`, `approved_point`, `approved_view`, `events`). Заполняется методами модели `Tasks`: `openRound()` (в `VoteStart` и `Revote`), `revealRound()` (в `VoteFinish`, **только при первом раскрытии** — повторная отправка голоса после раскрытия `room.vote` снимок не перезаписывает), `closeRound()` (в `TaskApprove` с оценкой, в `VoteReset`/`Revote` — как отмена; подтверждённый раунд отменой не перетирается), `markEvent()` (сработавшие командные события — защита от повторов). Отдельной таблицы раундов нет: статистика считается из `tasks` функцией `RoomStats::build()`.
+
+**Раунд восстанавливается на месте.** Если у активной задачи записи раунда нет (комната начала голосование до появления раундов, или активная задача была поставлена старым кодом), `VoteFinish` перед раскрытием открывает раунд сам — `openRound(false)`, то есть без времени старта. Без этого раскрывать было бы некуда записывать: агрегат `summary` оставался пустым, и клиент показывал «нет статистики» и не давал владельцу подтвердить оценку. Тайминги такого восстановленного раунда не считаются (`started` = `null`), поэтому он не попадает в средние, рекорды времени и инсайты — распределение и подтверждение при этом работают полностью.
+
+**Анонимное голосование** обеспечивается сервером: при `rooms.settings.anonymous_active` = true чужие оценки не покидают сервер — `VoteFinish` рассылает `room.vote.final` без `vote`/`voteView` и с агрегатом `summary`, `Enter` не отдаёт оценки даже в стадии `result`, агрегат приходит в `room.parameters`. Своя оценка (`room.vote.you`) видна автору в обоих режимах; владелец не получает отдельной ветки — payload один для всех. Переключение настройки применяется со следующего раунда (`anonymous_active` переписывается только в `VoteStart`), поэтому ранее скрытые оценки не раскрываются.
+
+**Реакции** — `tasks.reactions` как карта `код → [uid, …]` (коды `Tasks::REACTIONS`: `think`, `risk`, `research`, `clear`). Переключение — `Tasks::toggleReaction()` (один `uid` не более одного раза на код), обработка — `app/Listeners/Room/ReactionToggle.php`, наружу уходят только счётчики (`reaction_counts`) и собственные коды автора (приватное `room.task.reactions.you`).
 
 ## Правила и инварианты
 
@@ -81,23 +96,33 @@ flowchart LR
 | Создание задачи | комната по `owner` + `hash` | `TasksRepository::create` |
 | Обновление/удаление/клонирование комнаты | `room->isOwner($params['owner'])` | `RoomsRepository::update/delete`, `create` |
 | `room.rebind` | владение проверяется косвенно: перепривязываются комнаты с `owner = params.owner` | `RoomsController::rebind` |
+| Переголосование | `room->clientIsOwner($client_id)` | `Room\Revote` |
 | Старт/сброс голосования, подтверждение оценки, переупорядочивание задач, кик | `room->clientIsOwner($client_id)` | `Room\VoteStart`, `VoteReset`, `TaskApprove`, `TaskUpdateAll`, `UserKick` |
-| Переголосование | **не проверяется** | `Room\Revote` |
+| Изменение настроек комнаты (анонимность, события) | `room->isOwner($params['owner'])` | `RoomsRepository::update` |
+| Реакция на задачу | участник комнаты (`connections.room_id` = hash комнаты) | `Room\ReactionToggle` |
+| Статистика комнаты | знание `hash` (любой участник) | `StatsController::get` |
 | Право голоса другого участника | либо сам участник, либо владелец | `Room\UserToggleHasVote` |
 | Вход по паролю | сравнение строк, владелец входит без пароля | `Room\Enter` |
 
 ## Потенциальные последствия изменений
 
 - **Схема `vote`**: её читают `Close`, `Enter`, `Vote`, `VoteReset`, `Revote`, `VoteFinish`, `UserToggleHasVote`, `Rooms::getRoomUsers` и клиент (`UsersList`, `Cards`, `Room.vue`). Изменение структуры JSON затрагивает все эти точки сразу.
-- **`story_point` как строка**: сортировка и подсчёт суммы выполняются на клиенте (`TaskList.vue`), сервер чисел не считает. Введение числового поля потребует правок в обоих местах.
-- **`active_task_id` и порядок задач**: тесно связаны — `getNextTask()` зависит от `order` и `story_point`, поэтому любые изменения списка задач в середине голосования перезапускают голосование (`TaskUpdateAll`, `TasksRepository::delete`).
+- **`story_point` как строка**: сортировка и подсчёт суммы выполняются на клиенте (`TaskList.vue`), сервер чисел не считает, кроме `RoomStats` (там числовые агрегаты включаются только для числовых наборов карт, `numeric_points`).
+- **`active_task_id` и порядок задач**: тесно связаны — `getNextTask()` зависит от `order` и `story_point`, поэтому любые изменения списка задач в середине голосования перезапускают голосование (`TaskUpdateAll`, `TasksRepository::delete`). Перезапуск идёт через `Rooms::startVoteRound()`, которая заодно открывает новый раунд.
 - **`connections.room_id` = `hash` комнаты, а не её `id`**: смена формата ключа комнаты сломает рассылку, восстановление сессии и подсчёт онлайна.
 - **Записи подключений не каскадятся**: правки жизненного цикла комнат стоит проверять на наличие «висячих» строк `connections` (см. `../TECHNICAL_DEBT.md`).
+- **`tasks.rounds` и `tasks.reactions`**: оба поля скрыты при сериализации модели (`$hidden`); любое новое место, отдающее задачу клиенту, автоматически безопасно, но и «сырых» раундов в payload не будет — нужен явный выбор полей.
+- **Анонимность**: единственная точка, где оценки уходят в комнату, — `VoteFinish`; добавление нового сообщения с оценками обязано проверять `Rooms::roundIsAnonymous()`.
 
 ## Тесты
 
-- `tests/Unit/RoomsControllerTest.php` — `create`, `delete`, `get` (в том числе без `owner`) на моках репозитория.
+- `tests/Unit/RoomsControllerTest.php` — `create`, `delete`, `get` (в том числе без `owner`), проброс `settings` в репозиторий.
 - `tests/Unit/TasksControllerTest.php` — `create`, `update`, `delete`, `get` с проверкой состава аргументов.
+- `tests/Unit/StatsControllerTest.php` — `stats.get`: ответ сервиса, ненайденная комната, отсутствие параметра.
+- `tests/Unit/Models/VoteRoundsTest.php` — жизненный цикл раунда: открытие, неизменяемость снимка раскрытия, подтверждение/отмена, лимит раундов, метки событий, отсутствие атрибуции в `roundSummary()`.
+- `tests/Unit/Models/TaskReactionsTest.php` — переключение реакций, запрет повторов, свои реакции, отсутствие `uid` в сериализации задачи.
+- `tests/Unit/Services/RoomStatsTest.php` — агрегаты, тайминги, простой, нечисловые наборы, рекорды (включая ничьи), инсайты и их минимальные выборки.
+- `tests/Unit/Services/TeamEventsTest.php` — семь правил событий, приоритет «одно событие на задачу», защита от повторов, отключение настройкой.
 
 ```bash
 docker compose exec -T app vendor/bin/phpunit --testsuite Unit
@@ -108,4 +133,5 @@ docker compose exec -T app vendor/bin/phpunit --testsuite Unit
 - Контракт сообщений: `realtime-gateway.md`
 - Сценарии: `../workflows/room-lifecycle.md`, `../workflows/voting.md`
 - Админка над этими данными: `admin-orchid.md`
-- Известные проблемы (пароль в открытом виде, отсутствие прав на `revote`, висячие подключения): `../TECHNICAL_DEBT.md`
+- Решение по хранению раундов и настроек: `../decisions/ADR-0007-rounds-and-settings-in-json.md`
+- Известные проблемы (пароль в открытом виде, висячие подключения): `../TECHNICAL_DEBT.md`

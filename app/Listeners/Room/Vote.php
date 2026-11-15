@@ -16,6 +16,10 @@ class Vote extends SocketListeners
 	public function handle($data, $client_id)
 	{
 		$connect = Connections::where('id', $client_id)->first();
+
+		// без записи подключения (клиент не прислал user.connect) голосовать не за кого
+		if (is_null($connect)) return;
+
 		$connect->vote = array_merge($connect->vote, [
 			'is_voted' => true,
 			'value' => $data['point'],

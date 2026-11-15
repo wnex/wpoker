@@ -18,6 +18,17 @@ class Revote extends SocketListeners
 		$room = $this->rooms->first(['hash' => $data['room']]);
 		if (is_null($room)) return;
 
+		// Переголосование инициирует владелец (кнопка есть только у него)
+		if (!$room->clientIsOwner($client_id)) return;
+
+		$task = $room->activeTask()->first();
+
+		if (!is_null($task) AND !is_null($task->id)) {
+			$task->closeRound();
+			$task->openRound();
+			$task->save();
+		}
+
 		Connections::where('room_id', $data['room'])->update([
 			'vote->is_voted' => false,
 			'vote->value' => null,
@@ -27,7 +38,8 @@ class Revote extends SocketListeners
 		$this->rooms->sendToRoom($data['room'], [
 			'action' => 'room.vote.revote',
 			'stage' => $room->stage,
-			'task' => $room->activeTask()->first(),
+			'task' => $task,
+			'anonymous' => $room->roundIsAnonymous(),
 		]);
 	}
 

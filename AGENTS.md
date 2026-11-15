@@ -59,7 +59,7 @@
 # Тесты. Unit-набор безопасен (моки). Feature-тест ExampleTest помечен RefreshDatabase —
 # не запускай его на живой базе: он прогонит миграции и потеряет данные комнат.
 docker compose exec -T app vendor/bin/phpunit --testsuite Unit
-# Базовый уровень на 2026-11-15: 13 тестов, 46 утверждений, OK (14 PHPUnit-deprecation), ~7 с.
+# Базовый уровень на 2026-11-15 после расширения (анонимность, реакции, статистика): 49 тестов, 180 утверждений, OK (50 PHPUnit-deprecation), ~20 с.
 
 docker compose exec -T app php artisan route:list --except-vendor
 docker compose exec -T app php artisan event:list
@@ -67,6 +67,9 @@ docker compose exec -T app php artisan schedule:list          # rooms:lock-stale
 docker compose exec -T app php artisan optimize:clear         # сброс кешей конфига/маршрутов/вью
 docker compose exec -T app php artisan orchid:admin           # создать администратора
 docker compose exec -T app php artisan workman start          # шлюз вручную (в стеке уже поднят сервисом socket)
+docker compose restart socket                                 # ОБЯЗАТЕЛЬНО после правок кода шлюза: routes/socket.php,
+                                                              # слушатели, EventServiceProvider, модели — долгоживущий процесс
+                                                              # держит старый код в памяти (запрос молча не отвечает)
 
 npm run build                     # сборка фронтенда; меняет public/build — обновляй осознанно
 docker compose config --quiet     # валидация dev-стека (добавь -f docker-compose.prod.yml для прода)

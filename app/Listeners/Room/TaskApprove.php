@@ -25,6 +25,7 @@ class TaskApprove extends SocketListeners
 		if ($task->room->clientIsOwner($client_id)) {
 			$task->story_point = $data['point'];
 			$task->story_point_view = $data['view'];
+			$task->closeRound(['point' => $data['point'], 'view' => $data['view']]);
 			$task->save();
 
 			$this->rooms->sendToRoom($task->room->hash, [
@@ -34,15 +35,10 @@ class TaskApprove extends SocketListeners
 				'view' => $data['view'],
 			]);
 
-			$this->rooms->sendToRoom($task->room->hash, [
-				'action' => 'room.chat.message',
-				'id' => uniqid(),
-				'author_id' => 0,
-				'author_name' => 'Server notification',
-				'message' => "Approved {$data['view']} story points",
-				'date' => date('c'),
-				'notification' => true,
-			]);
+			$this->notifyRoom($task->room->hash, "Approved {$data['view']} story points");
+
+			// Командные события: не более одного на подтверждённую задачу
+			$this->fireTeamEvents($task->room, $task, 'approve');
 
 			$this->event->dispatch('socket.room.vote.reset', [['room' => $task->room->hash], $client_id]);
 

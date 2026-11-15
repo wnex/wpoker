@@ -17,6 +17,7 @@
 | Сокет-клиент | `resources/js/modules/Socket.ts` |
 | Страницы | `resources/js/pages/{Home,Room,News,About}.vue` |
 | Компоненты | `resources/js/components/*.vue` |
+| Наборы карт и реакции | `resources/js/modules/CardSets.ts`, `resources/js/modules/Reactions.ts` |
 | Стили | `resources/sass/app.scss` (+ `_variables.scss`), Bootstrap 5.3 через SCSS |
 | Сборка | `vite.config.js`, `package.json` (`npm run dev` / `npm run build`), результат в `public/build` |
 
@@ -40,8 +41,11 @@
 |---|---|---|---|
 | `views/App.vue` | `nogroup` | — | `user.connect` |
 | `pages/Home.vue` | — | — | `room.get`, `room.create`, `room.update`, `room.delete`, `room.rebind`, `captcha.verify` (запросы) |
-| `pages/Room.vue` | `room` | `room.entered.user`, `room.left.user`, `room.parameters`, `room.update`, `room.user.changeName`, `room.user.changeHasVote`, `room.vote.*`, `room.kicked.you`, `room.wait.password`, `room.user.disconnected` | `room.enter`, `room.leave`, `room.vote.start`, `room.vote.reset`, `room.vote.revote`, `room.task.approve` |
-| `components/TaskList.vue` | `task` | `room.task.add`, `room.task.remove`, `room.task.update`, `room.task.update.all`, `room.task.approve` | `task.get`, `task.create`, `task.delete`, `task.update`, `room.task.update.all` |
+| `pages/Room.vue` | `room` | `room.entered.user`, `room.left.user`, `room.parameters`, `room.update`, `room.user.changeName`, `room.user.changeHasVote`, `room.vote.*`, `room.kicked.you`, `room.wait.password`, `room.user.disconnected`, `room.task.approve`, `room.task.remove` | `room.enter`, `room.leave`, `room.vote.start`, `room.vote.reset`, `room.vote.revote`, `room.task.approve`, `stats.get` (запрос) |
+| `components/TaskList.vue` | `task` | `room.task.add`, `room.task.remove`, `room.task.update`, `room.task.update.all`, `room.task.approve`, `room.task.reactions`, `room.task.reactions.you` | `task.get`, `task.create`, `task.delete`, `task.update`, `room.task.update.all`, `room.reaction.toggle` |
+| `components/TaskReactions.vue` | — (дочерний) | — | — (только событие `toggle` наверх) |
+| `components/RoomStats.vue` | — (дочерний) | — | — (рисует данные из `stats.get`, полученные `Room.vue`) |
+| `components/RoomSettings.vue` | — (дочерний) | — | `room.update` (запрос, только владелец) |
 | `components/Chat.vue` | `chat` | `room.chat.message` | `room.chat.send` |
 | `components/Cards.vue` | `card` | `room.card.shake` | `room.vote`, `room.task.approve`, `room.card.shake`, `room.update` (набор карт/свои карточки) |
 | `components/Statistics.vue` | `nogroup` | `users.online.update` | — |
@@ -57,9 +61,10 @@
 | cookie `username` | имя участника, подставляется при входе в комнату | долгий срок (задаётся в `Home.vue`) |
 | `localStorage.rooms` | последний полученный список своих комнат | до обновления с сервера |
 | `localStorage['tasks-<hash>']` | копия задач комнаты | перезаписывается при получении списка и при каждом изменении |
+| `localStorage['reactions-<hash>']` | свои реакции по задачам (для подсветки до ответа сервера) | перезаписывается при изменении |
 | `localStorage['messages-<hash>']` | история чата (до 30 сообщений, включая серверные уведомления) | перезаписывается |
 | `localStorage.visitHistory` | до 5 последних посещённых комнат | перезаписывается |
-| состояние Vue | участники, стадия, активная задача, среднее, права (`isOwner`, `hasVote`) | время жизни страницы |
+| состояние Vue | участники, стадия, активная задача, среднее, права (`isOwner`, `hasVote`), агрегат раскрытого раунда (`summary`), настройки комнаты, статистика | время жизни страницы |
 
 Источник истины — сервер. Комната при входе получает полное состояние одним сообщением `room.parameters`, задачи — запросом `task.get`; дальше состояние поддерживается событиями.
 
@@ -67,7 +72,7 @@
 
 **Home (`/`)** — свои комнаты (создание с проверкой reCAPTCHA, клонирование, удаление, установка пароля), ввод имени, показ/копирование секретного `uid`, смена `uid` (с подтверждением и запросом `room.rebind`), история посещений.
 
-**Room (`/room/:hash`)** — основной интерфейс: название и пароль комнаты, QR-код приглашения, секундомер, ряд карт, кнопки владельца (начать/сбросить/пропустить/переголосовать), текущая задача (Markdown), список задач с перетаскиванием, список участников со средним и графиком, чат. Звуки — `public/sounds/*` (`all-eyes-on-me.mp3` на старт голосования, `rhodesmas.mp3` на финал, `intuition.mp3` на сообщение чата).
+**Room (`/room/:hash`)** — основной интерфейс: шапка (название комнаты, значки статистики, QR-приглашения, настроек и секундомер; название переносится по словам, значки идут одной группой), ряд карт, кнопки владельца (начать/сбросить/пропустить/переголосовать), текущая задача (Markdown), список задач с перетаскиванием и реакциями, список участников со средним и графиком, чат. Имя и пароль комнаты правятся в окне настроек владельца (там же анонимность и командные события); при отсутствии неоценённых задач показывается сводка «все задачи оценены» со ссылкой на статистику. Звуки — `public/sounds/*` (`all-eyes-on-me.mp3` на старт голосования, `rhodesmas.mp3` на финал, `intuition.mp3` на сообщение чата).
 
 **News (`/news`)** — список новостей, **About (`/about`)** — статическая страница.
 

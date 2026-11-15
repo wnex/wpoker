@@ -43,6 +43,9 @@ class Enter extends SocketListeners
 								->first();
 		$connect = Connections::where('id', $client_id)->first();
 
+		// записи подключения нет (клиент не прислал user.connect) — входить некуда
+		if (is_null($connect)) return;
+
 		// восстановление подключения
 		if (isset($oldConnect)) {
 			$connect->vote = $oldConnect->vote;
@@ -69,19 +72,28 @@ class Enter extends SocketListeners
 			'hasVote' => $connect->vote['has_vote'],
 		], [$client_id]);
 
+		$task = $room->activeTask()->first();
+		$summary = (is_null($task) OR is_null($task->id)) ? null : $task->roundSummary();
+
 		$this->sendToCurrentClient([
 			'action' => 'room.parameters',
 			'client_id' => $client_id,
 			'id' => $room->id,
 			'name' => $room->name,
-			'users' => $room->getRoomUsers($room->stage === 2),
+			// чужие оценки в анонимном режиме не отдаются даже в стадии «результаты»
+			'users' => $room->getRoomUsers($room->stage === \App\Enums\StagesOfRoom::result AND !$room->roundIsAnonymous()),
 			'isOwner' => $isOwner,
 			'stage' => $room->stage,
 			'hasPassword' => $room->hasPassword,
 			'hasVote' => $connect->vote['has_vote'],
-			'task' => $room->activeTask()->first(),
+			'task' => $task,
 			'cardset' => $room->cardset,
 			'time' => strtotime($room->updated_at),
+			// восстановление открытого раунда после входа/перезагрузки страницы
+			'revealed' => !is_null($summary),
+			'summary' => $summary,
+			'anonymous' => $room->roundIsAnonymous(),
+			'settings' => is_array($room->settings) ? $room->settings : [],
 		]);
 
 		$this->sendVote($data['room'], $connect);

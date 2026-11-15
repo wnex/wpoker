@@ -33,6 +33,7 @@ class EventServiceProvider extends ServiceProvider
         'socket.room.task.approve'          => [\App\Listeners\Room\TaskApprove::class],
 
         'socket.room.chat.send'             => [\App\Listeners\Room\ChatSend::class],
+        'socket.room.reaction.toggle'       => [\App\Listeners\Room\ReactionToggle::class],
 
         'socket.user.connect'               => [\App\Listeners\UserConnect::class],
 

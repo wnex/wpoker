@@ -71,7 +71,7 @@ sequenceDiagram
     E->>Others: room.left.user (для каждого) + room.kicked.you (им самим)
     E->>DB: connections.room_id = hash
     E->>Others: room.entered.user {id, name, isOwner, hasVote}
-    E-->>C: room.parameters {id, name, users, isOwner, stage, hasPassword, task, cardset, time}
+    E-->>C: room.parameters {id, name, users, isOwner, stage, hasPassword, task, cardset, time, revealed, summary, anonymous, settings}
     opt голос уже был (переподключение проголосовавшего)
       E->>Others: room.vote {id}
       E-->>C: room.vote.you {vote, voteView}
@@ -91,6 +91,7 @@ sequenceDiagram
 | Тот же `uid` уже в комнате с другого устройства | прежнее подключение выкидывается: комната получает `room.left.user`, само подключение — `room.kicked.you` |
 | Тот же `uid` вернулся в течение 60/600 секунд | голос восстанавливается, старая запись удаляется |
 | Владелец входит | `isOwner: true` независимо от пароля (`room.owner === uid`) |
+| Раунд уже раскрыт, участник вошёл заново | в `room.parameters` приходят `revealed: true` и агрегат `summary`, клиент открывает стадию «результаты»; в анонимном режиме агрегат есть, а чужих оценок в `users[]` нет |
 
 ## 3. Выход и обрыв связи
 

@@ -19,6 +19,13 @@ class VoteReset extends SocketListeners
 		if (is_null($room)) return;
 
 		if ($room->clientIsOwner($client_id)) {
+			$task = $room->activeTask()->first();
+
+			if (!is_null($task) AND !is_null($task->id)) {
+				$task->closeRound();
+				$task->save();
+			}
+
 			$room->active_task_id = null;
 			$room->stage = \App\Enums\StagesOfRoom::wait;
 			$room->save();

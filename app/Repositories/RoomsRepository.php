@@ -66,6 +66,10 @@ class RoomsRepository implements RoomsRepositoryInterface {
 				$room->cardset = $params['cardset'];
 			}
 
+			if (isset($params['settings'])) {
+				$room->settings = array_merge(is_array($room->settings) ? $room->settings : [], (array) $params['settings']);
+			}
+
 			if (isset($params['owner_client_id'])) {
 				$connect = Connections::where('room_id', $room->hash)->where('id', $params['owner_client_id'])->first();
 				if ($connect) {
@@ -80,6 +84,7 @@ class RoomsRepository implements RoomsRepositoryInterface {
 				'name' => $room->name,
 				'cardset' => $room->cardset,
 				'hasPassword' => $room->hasPassword,
+				'settings' => is_array($room->settings) ? $room->settings : [],
 				'owner_client_id' => Connections::where('uid', $room->owner)->where('room_id', $room->hash)->firstOrNew()->id,
 			]);
 

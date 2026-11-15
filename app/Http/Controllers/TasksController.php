@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Rooms;
 use App\Models\Tasks;
+use App\Models\Connections;
 use App\Traits\SocketSendlerMessageTrait;
 use App\Repositories\TasksRepositoryInterface as TasksRepInt;
 use App\Repositories\RoomsRepositoryInterface as RoomsRepInt;
@@ -69,12 +70,28 @@ class TasksController extends Controller {
 	}
 
 	/**
+	 * Задачи комнаты. Вместе с задачами уходят только счётчики реакций
+	 * (публичное поле задачи) и собственные реакции запросившего.
+	 *
 	 * @param  array{room: string}  $params
+	 * @param  string|null          $client_id
 	 * @return array<Tasks>
 	 */
-	public function get($params)
+	public function get($params, $client_id = null)
 	{
-		return $this->tasks->getAllFromRoom($params['room'])->toArray();
+		$uid = '';
+
+		if (!empty($client_id)) {
+			$uid = (string) Connections::where('id', $client_id)->value('uid');
+		}
+
+		$tasks = $this->tasks->getAllFromRoom($params['room']);
+
+		foreach ($tasks as $task) {
+			$task->my_reactions = $task->ownReactions($uid);
+		}
+
+		return $tasks->toArray();
 	}
 
 }

@@ -68,7 +68,10 @@
 								<strong class="me-auto">{{message.author_name}}</strong>
 								<small class="text-muted"><timer :created="message.date"></timer></small>
 							</div>
-							<div class="toast-body"><vue-markdown :html="false" :anchorAttributes="{target: 'blank', rel: 'nofollow'}">{{message.message}}</vue-markdown></div>
+							<div class="toast-body">
+								<span v-if="message.event_key">{{ $t('events.' + message.event_key, message.event_params) }}</span>
+								<vue-markdown v-else :html="false" :anchorAttributes="{target: 'blank', rel: 'nofollow'}">{{message.message}}</vue-markdown>
+							</div>
 						</div>
 					</transition-group>
 					<div class="chat-anchor"></div>
@@ -160,6 +163,8 @@
 					author_id: data.author_id,
 					author_name: data.author_name,
 					message: data.message,
+					event_key: data.event_key,
+					event_params: data.event_params,
 					date: moment().format(),
 					notification: data.notification,
 					isShow: !this.showChatHistory || data.notification,

@@ -12,6 +12,8 @@ $router->add('task.create', '\App\Http\Controllers\TasksController@create');
 $router->add('task.update', '\App\Http\Controllers\TasksController@update');
 $router->add('task.delete', '\App\Http\Controllers\TasksController@delete');
 
+$router->add('stats.get', '\App\Http\Controllers\StatsController@get');
+
 $router->add('new.get', '\App\Http\Controllers\NewsController@get');
 
 $router->add('room.rebind', '\App\Http\Controllers\RoomsController@rebind');

@@ -20,6 +20,12 @@ class Close extends SocketListeners
 		$users = Connections::whereIn('room_id', $rooms)->pluck('id');
 		$connect = Connections::where('id', $client_id)->first();
 
+		// записи подключения уже нет (например, её удалил таймер) — работать не с чем
+		if (is_null($connect)) {
+			$this->event->dispatch('server.online.update');
+			return;
+		}
+
 		if (!empty($connect->room_id) AND $this->secondsForReconnect > 0) {
 			$secondForReconnect = $connect->vote['is_voted'] ? $this->secondsForReconnectWithVote : $this->secondsForReconnect;
 			$timer_id = $this->addTimer($secondForReconnect, function() use($client_id, $rooms) {

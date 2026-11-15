@@ -13,8 +13,8 @@
 					<strong>{{average}}</strong>
 				</li>
 
-				<li v-if="chart" class="list-group-item d-flex justify-content-between">
-					<div style="width: 100%;"><chart ref="chart" :chartdata="chartData()" :options="chartOptions" /></div>
+				<li v-if="showChart" class="list-group-item d-flex justify-content-between">
+					<div class="chart-box"><chart ref="chart" :chartdata="chartData()" :options="chartOptions" :height="180" /></div>
 				</li>
 			</ul>
 		</div>
@@ -26,7 +26,7 @@
 	import User from '@/js/components/User.vue';
 
 	export default {
-		props: ['socket', 'users', 'room', 'average'],
+		props: ['socket', 'users', 'room', 'average', 'summary'],
 
 		components: {
 			User,
@@ -34,9 +34,9 @@
 		},
 
 		data: () => ({
-			chart: false,
 			colors: ['#6574cd', '#e3342f', '#38c172', '#f6993f', '#9561e2', '#ffed4a', '#6cb2eb'],
 			chartOptions: {
+				maintainAspectRatio: false,
 				legend: {
 					'position': 'bottom',
 				},
@@ -48,9 +48,36 @@
 		},
 
 		methods: {
+			updateChart() {
+				this.$nextTick(() => {
+					if (this.$refs.chart) {
+						this.$refs.chart.update();
+					}
+				});
+			},
+
 			chartData() {
 				let list = [],
 					count = [];
+
+				// агрегат раскрытого раунда: работает и в анонимном режиме
+				if (this.summary && this.summary.counts) {
+					for (let view in this.summary.counts) {
+						list.push(view);
+						count.push(this.summary.counts[view]);
+					}
+
+					return {
+						labels: list,
+						datasets: [
+							{
+								label: '',
+								backgroundColor: this.colors,
+								data: count,
+							},
+						],
+					};
+				}
 
 				for (var i = 0; i < this.users.length; i++) {
 					if (this.users[i]['hasVote']) {
@@ -79,6 +106,11 @@
 		},
 
 		computed: {
+			// график показываем, если есть что показывать: агрегат раунда или посчитанное среднее
+			showChart() {
+				return Boolean(this.summary && this.summary.counts) || (this.average !== null && this.average != 0);
+			},
+
 			sortedUsers() {
 				return this.users.sort((a, b) => {
 					if (a.isOwner && !b.isOwner) return -1;
@@ -96,15 +128,11 @@
 		},
 
 		watch: {
-			average(value) {
-				if (value !== null) {
-					this.chart = true;
-					this.$nextTick(() => {
-						this.$refs.chart.update();
-					});
-				} else {
-					this.chart = false;
-				}
+			average() {
+				this.updateChart();
+			},
+			summary() {
+				this.updateChart();
 			},
 		},
 	}
@@ -113,6 +141,13 @@
 <style scoped>
 	.list-group-item {
 		padding: 10px;
+	}
+
+	/* график распределения — компактный, а не квадрат во всю ширину колонки */
+	.chart-box {
+		position: relative;
+		width: 100%;
+		height: 180px;
 	}
 
 	.fade-enter-active {

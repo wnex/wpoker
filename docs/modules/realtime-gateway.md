@@ -55,10 +55,11 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 | `room.update` | `RoomsController@update` | `id`, `owner`, `name?`, `password?`, `cardset?`, `owner_client_id?` | обновлённая модель либо `null`, если владелец не совпал |
 | `room.delete` | `RoomsController@delete` | `id`, `owner` | число удалённых записей |
 | `room.rebind` | `RoomsController@rebind` | `owner` (текущий uid), `new_uid` | `true`/`false`; переносит все комнаты на новый uid |
-| `task.get` | `TasksController@get` | `room` (hash) | массив задач комнаты |
+| `task.get` | `TasksController@get` | `room` (hash) | массив задач комнаты; каждая задача содержит `reaction_counts` и `my_reactions` (свои реакции запросившего) |
 | `task.create` | `TasksController@create` | `text`, `user` (uid владельца), `room` (hash) | задача или `null` |
 | `task.update` | `TasksController@update` | `id`, `user`, `text?`, `story_point?`, `story_point_view?` | задача или `null` |
 | `task.delete` | `TasksController@delete` | `id`, `user` | `true`/`false` |
+| `stats.get` | `StatsController@get` | `room` (hash) | `{totals, tasks[], records[], insights[]}` — статистика комнаты, доступна любому участнику |
 | `new.get` | `NewsController@get` | — | массив новостей (по убыванию даты) |
 | `captcha.verify` | `CaptchaController@verify` | `action`, `token` | `{success: bool}` |
 
@@ -80,6 +81,7 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 | `room.task.approve` | `Room\TaskApprove` | `id`, `point`, `view` | комнате — `room.task.approve` + уведомление в чате, затем сброс и старт голосования по следующей задаче |
 | `room.task.update.all` | `Room\TaskUpdateAll` | `room`, `tasks[]` (`id`, `order`) | комнате — `room.task.update.all`; при необходимости перезапускает голосование |
 | `room.chat.send` | `Room\ChatSend` | `room`, `message`, `name?` | комнате — `room.chat.message` |
+| `room.reaction.toggle` | `Room\ReactionToggle` | `room`, `id` (задача), `view` (код реакции) | комнате — `room.task.reactions` (счётчики); автору — `room.task.reactions.you` (свои коды) |
 | `room.card.shake` | `Room\CardShake` | `room`, `view` | комнате — `room.card.shake` (декоративная реакция карты) |
 
 ## Контракт: события сервера → клиент
@@ -89,20 +91,22 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 | action | Когда | Данные |
 |---|---|---|
 | `users.online.update` | после подключения и отключения | `quantity` — число активных уникальных uid |
-| `room.parameters` | после успешного входа | `client_id`, `id`, `name`, `users[]`, `isOwner`, `stage`, `hasPassword`, `hasVote`, `task`, `cardset`, `time` |
+| `room.parameters` | после успешного входа | `client_id`, `id`, `name`, `users[]`, `isOwner`, `stage`, `hasPassword`, `hasVote`, `task`, `cardset`, `time`, `revealed`, `summary`, `anonymous`, `settings` |
 | `room.entered.user` | о новом участнике | `id`, `name`, `isOwner`, `hasVote` |
 | `room.left.user` | выход, кик, отключение, восстановление сессии | `id` |
 | `room.user.disconnected` | обрыв связи (до таймера удаления) | `id` |
 | `room.kicked.you` | участника вытеснили | — |
 | `room.wait.password` | нужен пароль / пароль неверен | `name`, `wrong` |
-| `room.update` | изменились параметры комнаты | `name`, `cardset`, `hasPassword`, `owner_client_id` |
-| `room.vote.start` | начато голосование | `stage`, `task` |
+| `room.update` | изменились параметры комнаты | `name`, `cardset`, `hasPassword`, `settings`, `owner_client_id` |
+| `room.vote.start` | начато голосование | `stage`, `task`, `anonymous` |
 | `room.vote` | кто-то поставил оценку | `id` |
 | `room.vote.you` | ваша оценка | `id`, `vote`, `voteView` |
-| `room.vote.final` | проголосовали все | `users[]` с оценками |
-| `room.vote.reset` / `room.vote.revote` | сброс / переголосование | `stage`, `task` (для `revote`) |
+| `room.vote.final` | проголосовали все | `users[]` с оценками и `summary` (`counts`, `voters`, `average`, `distinct`), `anonymous`. **В анонимном режиме `users[]` приходит без `vote`/`voteView`** |
+| `room.vote.reset` / `room.vote.revote` | сброс / переголосование | `stage`, `task` (для `revote`), `anonymous` (для `revote`) |
 | `room.task.add` / `room.task.update` / `room.task.remove` / `room.task.update.all` / `room.task.approve` | изменения задач | соответствующий объект задачи, `id`, `tasks[]`, `point` + `view` |
-| `room.chat.message` | сообщение чата и серверные уведомления | `id`, `author_id`, `author_name`, `message`, `date`, `notification` |
+| `room.task.reactions` | кто-то переключил реакцию | `id` (задача), `reactions` (счётчики `код → n`, авторы не раскрываются) |
+| `room.task.reactions.you` | ваши реакции на задачу (только вам) | `id`, `reactions` (массив кодов) |
+| `room.chat.message` | сообщение чата и серверные уведомления | `id`, `author_id`, `author_name`, `message`, `date`, `notification`, `event_key` + `event_params` (для командных событий) |
 | `room.card.shake` | реакция карты | `view` |
 | `room.user.changeName` / `room.user.changeHasVote` | смена имени / права голоса | `id`, `name`, `hasVote` |
 
@@ -127,12 +131,14 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 3. Рассылка только через `sendToRoom` / `sendToAll`; прямой вызов `Gateway::` вне трейта не используется.
 4. Событие `server.socket.sendToAll` ожидает три аргумента: `[$data, $client_id_array, $exclude_client_id]`.
 5. `Connections.id` — это client_id шлюза: он меняется при переподключении, `uid` — нет. Вся идентификация долговременных сущностей — по `uid`.
+6. **Шлюз — долгоживущий процесс.** Правки кода, который он держит в памяти (`routes/socket.php`, слушатели, `EventServiceProvider`, модели), вступают в силу только после перезапуска: `docker compose restart socket` (в проде — `php artisan workman reload/restart`). Без перезапуска новое действие молча не отвечает на запросы, а новый слушатель не вызывается. `app` (php-fpm) перечитывает код на каждый запрос и перезапуска не требует.
+7. Оценки участников уходят в комнату только из `VoteFinish`, и только если раунд не анонимный (`Rooms::roundIsAnonymous()`).
 
 ## Инварианты, которые сейчас не соблюдаются
 
-- Параметры сообщений не валидируются: отсутствие `params`, `params` без нужных ключей, `id`/`value` в `room.user.toggle.hasVote` приводит к предупреждениям PHP, а не к понятной ошибке.
-- Часть слушателей не проверяет права (`room.vote.revote`), часть — проверяет (`room.vote.reset`, `room.vote.start`, `room.task.*`).
+- Параметры сообщений не валидируются: отсутствие `params`, `params` без нужных ключей, `id`/`value` в `room.user.toggle.hasVote` приводит к предупреждениям PHP, а не к понятной ошибке. Исключение — новые `stats.get` и `room.reaction.toggle`: они проверяют наличие полей и молча выходят.
 - Группа `room:<hash>` поддерживается, но не используется при рассылке (см. выше).
+- `room.vote` не проверяет стадию комнаты: голос принимается и после раскрытия (снимок раунда при этом не перезаписывается — см. `rooms-tasks.md`).
 
 Подробности проблем и рисков — в `../TECHNICAL_DEBT.md`; сценарии — в `../workflows/`.
 

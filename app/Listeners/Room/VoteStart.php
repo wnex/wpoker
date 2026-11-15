@@ -26,15 +26,14 @@ class VoteStart
 		if (is_null($room)) return;
 
 		if ($room->clientIsOwner($client_id)) {
-			$room->stage = \App\Enums\StagesOfRoom::vote;
-			$room->active_task_id = $room->getNextTask()->id;
-			$room->save();
+			$task = $room->startVoteRound();
 			$room->touch();
 
 			$this->rooms->sendToRoom($data['room'], [
 				'action' => 'room.vote.start',
 				'stage' => $room->stage,
-				'task' => $room->activeTask()->first(),
+				'task' => $task,
+				'anonymous' => $room->roundIsAnonymous(),
 			]);
 		}
 	}
