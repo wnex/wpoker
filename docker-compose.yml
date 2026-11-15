@@ -65,7 +65,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-secret}
     ports:
       - "${SOCKET_PORT:-3000}:3000"
-    command: ["wait-for-db", "php", "/var/www/html/artisan", "workman", "start"]
+    command: ["wait-for-db", "php", "-d", "error_reporting=E_ALL & ~E_DEPRECATED", "/var/www/html/artisan", "workman", "start"]
     depends_on:
       db:
         condition: service_healthy

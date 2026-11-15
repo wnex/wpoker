@@ -51,6 +51,12 @@ php artisan migrate --force --no-interaction
 
 [ -d public/storage ] || php artisan storage:link || true
 
+# статика админки Orchid (js/css) — без неё /admin падает с "Mix manifest not found"
+if [ ! -f public/vendor/orchid/mix-manifest.json ]; then
+    echo "[entrypoint] публикация ассетов Orchid"
+    php artisan orchid:publish --no-interaction || true
+fi
+
 # кеш конфига/маршрутов/шаблонов: без него первый запрос компилирует blade
 # через bind-mount, а на Windows это десятки секунд. Шаблоны (storage/framework/views)
 # переживают перезапуск контейнера, поэтому компилируем их только когда кеша нет.
