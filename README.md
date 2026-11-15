@@ -1,15 +1,106 @@
-## Planning Poker
+# Planning Poker (wPoker)
 
-Sprint planning project.
+Сервис для планирования спринтов: комнаты, задачи, голосование картами, чат.
+Сайт: [poker.wnex.ru](https://poker.wnex.ru). Автор Dmitriy Tyugaev.
 
-Site: [poker.wnex.ru](https://poker.wnex.ru)
+## Стек
 
-Author Dmitriy Tyugaev.
+| | |
+|---|---|
+| PHP | 8.5 |
+| Laravel | 13 |
+| База | MySQL / MariaDB |
+| Фронтенд | Vue 2 + Vite + Bootstrap 5 |
+| WebSocket | workerman / GatewayWorker (порт 3000) |
+| Админка | Laravel Orchid (`/admin`) |
 
-## License
-
-Open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Быстрый запуск (Docker)
 
 ```bash
-docker compose build --no-cache --build-arg USER_ID=$(id -u ${USER}) --build-arg GROUP_ID=$(id -g ${USER})
+cp .env.example .env
+docker compose up -d --build
 ```
+
+- сайт: http://localhost:8080
+- админка: http://localhost:8080/admin (первого пользователя создать командой
+  `docker compose exec app php artisan orchid:admin`)
+- WebSocket: ws://localhost:3000
+
+`docker compose` сам поднимает PHP-FPM, nginx, MariaDB и шлюз воркеров.
+При первом старте entrypoint ставит зависимости, генерирует `APP_KEY` и
+прогоняет миграции — руками ничего настраивать не нужно.
+Данные БД лежат в томе `dbdata`.
+
+Пересборка после смены зависимостей:
+
+```bash
+docker compose build --build-arg UID=$(id -u) --build-arg GID=$(id -g) app socket
+docker compose up -d
+```
+
+Сборка фронтенда для разработки (Vite с hot-reload):
+
+```bash
+docker compose --profile dev up vite
+```
+
+В продакшене Vite не нужен: собранные файлы лежат в `public/build`.
+
+## Запуск без Docker (LXC / VPS)
+
+Нужны `php8.5-fpm`, `nginx`, `mariadb-server` и расширения
+`pdo_mysql mbstring bcmath zip xml curl intl opcache`.
+
+```bash
+cp .env.example .env          # DB_HOST=127.0.0.1
+composer install --no-dev --optimize-autoloader
+php artisan key:generate
+php artisan migrate --force
+php artisan storage:link
+```
+
+Корень сайта в nginx — `public/`, PHP через `unix:/run/php/php8.5-fpm.sock`.
+
+Шлюз WebSocket — отдельной службой systemd:
+
+```ini
+[Service]
+User=www-data
+WorkingDirectory=/var/www/wpoker
+ExecStart=/usr/bin/php8.5 /var/www/wpoker/artisan workman start
+Restart=always
+```
+
+## Переменные окружения
+
+| Переменная | Что делает |
+|---|---|
+| `APP_SOCKET` | адрес шлюза **без порта**, например `ws://localhost` или `wss://poker.wnex.ru` |
+| `APP_SOCKET_PORT` | порт шлюза (по умолчанию 3000); blade склеивает `host:port` |
+| `WEBSOCKET_TLS` | `true` — шлюз сам поднимает TLS (`ssl/cert.pem`, `ssl/privkey.pem`); `false` — обычный ws, TLS на reverse proxy |
+| `RECAPTCHA_ENABLED` | включает проверку reCAPTCHA v3 |
+| `RECAPTCHA_V3_SITE_KEY` / `_SECRET_KEY` | ключи reCAPTCHA (site key также зашит в бандл, см. `resources/js/pages/Home.vue`) |
+| `HTTP_PORT`, `SOCKET_PORT`, `VITE_PORT` | внешние порты docker-стека |
+
+## За reverse proxy
+
+Если сайт стоит за прокси с HTTPS (Nginx Proxy Manager и подобное), то:
+
+- `APP_URL` — публичный https-адрес;
+- `APP_SOCKET` — `wss://<домен>` без порта, `APP_SOCKET_PORT=443`;
+- на прокси WebSocket-трафик должен уходить на `:3000` либо сам LXC
+  должен принимать апгрейд на 443 и проксировать его в шлюз.
+
+## Полезные команды
+
+```bash
+php artisan orchid:admin          # создать администратора
+php artisan workman start         # запустить шлюз вручную
+php artisan migrate --force       # миграции
+php artisan optimize:clear        # сбросить кеши конфига/маршрутов/вью
+vendor/bin/phpunit                # тесты
+```
+
+## Лицензия
+
+MIT.
