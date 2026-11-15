@@ -1,7 +1,7 @@
 <template>
 	<div class="row mb-0 pt-0" :class="{'approve': approve}">
 		<div v-if="room.isOwner" class="btn-toolbar col-12 d-flex justify-content-between align-items-center mb-2">
-			<div class="btn-group mr-3" role="group">
+			<div class="btn-group me-3" role="group">
 				<div class="btn-group" role="group">
 					<button class="btn btn-primary btn-sm dropdown-toggle" type="button" id="dropdownMenu2" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">{{ (room.cardset && room.cardset.name) || 'Default' }}</button>
 					<div class="dropdown-menu">

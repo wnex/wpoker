@@ -6,9 +6,7 @@
 				<text-error :text="roomErrorText"></text-error>
 				<div class="input-group">
 					<input type="text" v-model="nameNewRoom" class="form-control" placeholder="Enter the name of the new room">
-					<div class="input-group-append">
 						<button type="submit" class="btn btn-primary">Create room</button>
-					</div>
 				</div>
 				<small class="text-muted">
 					This site is protected by reCAPTCHA and the Google
@@ -48,16 +46,13 @@
 				<text-error :text="changeNameErrorText"></text-error>
 				<div class="input-group">
 					<input type="text" v-model="name" class="form-control" placeholder="Enter your name">
-					<div class="input-group-append">
 						<button type="submit" class="btn btn-secondary">Save</button>
-					</div>
 				</div>
 			</form>
 
 			<h4 class="d-flex justify-content-between align-items-center mb-3">Your secret UUID</h4>
 			<div class="input-group mb-3">
 				<input :type="uidVisibility ? 'text' : 'password'" @focus="$event.target.select()" :value="$root.getUser()" readonly class="form-control">
-				<div class="input-group-append">
 					<button @click="uidVisibility = !uidVisibility" type="button" class="btn btn-outline-secondary">
 						<i class="fa" :class="{'fa-eye': !uidVisibility, 'fa-eye-slash': uidVisibility}" aria-hidden="true"></i>
 					</button>
@@ -65,7 +60,6 @@
 						<i class="fa fa-pencil-square-o" aria-hidden="true"></i>
 					</button>
 					<button @click="copyUid" type="button" class="btn btn-outline-secondary">Copy</button>
-				</div>
 			</div>
 			<div class="mb-4">
 				<p>This is your unique user ID. Your rooms are tied to it and your owner rights are determined by it.</p>

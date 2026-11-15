@@ -3,7 +3,7 @@
 		<div v-if="users.length">
 			<h4 class="d-flex justify-content-between align-items-center mb-2">
 				<span class="text-muted">Users</span>
-				<span class="badge badge-secondary">{{users.length}}</span>
+				<span class="badge text-bg-secondary">{{users.length}}</span>
 			</h4>
 			<ul class="list-group mb-3">
 				<user v-for="user in sortedUsers" :key="user.id" :socket="socket" :user="user" :room="room"></user>

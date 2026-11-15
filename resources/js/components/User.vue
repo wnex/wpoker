@@ -11,15 +11,15 @@
 			<small v-if="!user.hasVote" class="text-muted">Spectator</small>
 		</div>
 		<span v-if="!changeNameSwitcher" class="text-muted d-flex panel-buttons">
-			<span v-if="user.vote === undefined && user.isVoted" class="empty-card ml-1"></span>
+			<span v-if="user.vote === undefined && user.isVoted" class="empty-card ms-1"></span>
 			<vue-markdown
-				class="badge user-control badge-primary ml-1"
+				class="badge user-control text-bg-primary ms-1"
 				:html="false"
 				:source="user.voteView"
 			></vue-markdown>
 
 			<div v-if="user.isSelf || room.isOwner" class="btn-group dropleft" role="group">
-				<button type="button" class="btn badge pr-0 user-control pointer" title="" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+				<button type="button" class="btn badge pe-0 user-control pointer" title="" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
 					<i class="fa fa-ellipsis-v" aria-hidden="true"></i>
 				</button>
 				<div class="dropdown-menu">
@@ -43,9 +43,7 @@
 			<text-error :text="changeNameErrorText"></text-error>
 			<div class="input-group">
 				<input type="text" v-model="name" class="form-control" placeholder="Enter your name">
-				<div class="input-group-append">
 					<button type="submit" class="btn btn-secondary">Save</button>
-				</div>
 			</div>
 		</form>
 	</li>

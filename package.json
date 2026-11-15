@@ -10,7 +10,7 @@
         "autosize-vue": "^1.0.1",
         "axios": "^1.5.1",
         "babel-runtime": "^6.26.0",
-        "bootstrap": "^5.3.2",
+        "bootstrap": "^5.3.9",
         "chart.js": "^2.9.4",
         "cross-env": "^7.0",
         "css-loader": "^6.8.1",
@@ -40,7 +40,7 @@
         "vuedraggable": "^2.24.0"
     },
     "dependencies": {
-        "bootstrap-icons": "^1.11.1",
+        "bootstrap-icons": "^1.13.2",
         "ts-loader": "^7.0.5",
         "vue-router": "^3.4.3"
     },

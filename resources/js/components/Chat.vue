@@ -16,7 +16,7 @@
 							class="toast show mb-1"
 						>
 							<div class="toast-body">
-								<strong class="mr-auto">{{message.author_name}}:</strong>
+								<strong class="me-auto">{{message.author_name}}:</strong>
 								<small class="text-muted"><timer :created="message.date"></timer></small>
 								<vue-markdown :html="false" :anchorAttributes="{target: 'blank', rel: 'nofollow'}">{{message.message}}</vue-markdown>
 							</div>
@@ -27,7 +27,7 @@
 			</div>
 		</div>
 
-		<focusable class="pt-2 pl-2 pr-2 mb-4 p-2" ref="focusable" @blurred="onBlurred">
+		<focusable class="pt-2 ps-2 pe-2 mb-4 p-2" ref="focusable" @blurred="onBlurred">
 			<form @submit.prevent="send">
 				<div class="input-group">
 					<textarea
@@ -65,7 +65,7 @@
 							data-autohide="false"
 						>
 							<div class="toast-header">
-								<strong class="mr-auto">{{message.author_name}}</strong>
+								<strong class="me-auto">{{message.author_name}}</strong>
 								<small class="text-muted"><timer :created="message.date"></timer></small>
 							</div>
 							<div class="toast-body"><vue-markdown :html="false" :anchorAttributes="{target: 'blank', rel: 'nofollow'}">{{message.message}}</vue-markdown></div>

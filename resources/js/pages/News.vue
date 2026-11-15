@@ -2,7 +2,7 @@
 	<div>
 		<h4 class="d-flex justify-content-between align-items-center my-4">
 			<span class="text-muted">News</span>
-			<span class="badge badge-secondary">{{news.length}}</span>
+			<span class="badge text-bg-secondary">{{news.length}}</span>
 		</h4>
 		<div v-for="newItem in news" :key="newItem.id" class="card mb-4">
 			<div class="card-body">

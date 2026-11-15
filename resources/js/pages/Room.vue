@@ -13,9 +13,7 @@
 						<text-error :text="changeRoomNameErrorText"></text-error>
 						<div class="input-group">
 							<input type="text" v-model="room.name" class="form-control" placeholder="Enter room name">
-							<div class="input-group-append">
 								<button type="submit" class="btn btn-secondary">Save</button>
-							</div>
 						</div>
 					</form>
 
@@ -93,18 +91,18 @@
 			<cards ref="cards" :socket="socket" :canVote="canVote" :room="room" :users="users"></cards>
 
 			<transition name="fade">
-				<div v-if="room.isOwner" class="row ml-0">
+				<div v-if="room.isOwner" class="row ms-0">
 					<div class="d-flex gap-2">
-						<button v-if="stage === 0" class="btn mr-3 col-md-3 mb-3 btn-primary" @click="startVote">Start vote</button>
-						<button v-if="stage === 1 || stage === 2" class="btn mr-3 mb-3 col-md-3 btn-primary" @click="resetVote">Reset</button>
-						<button v-if="canSkipButton" class="btn mr-3 mb-3 col-md-3 btn-primary" @click="skipVote">Skip</button>
-						<button v-if="canReVoteButton" class="btn mr-3 col-md-3 mb-3 btn-primary" @click="revote">Revote</button>
+						<button v-if="stage === 0" class="btn me-3 col-md-3 mb-3 btn-primary" @click="startVote">Start vote</button>
+						<button v-if="stage === 1 || stage === 2" class="btn me-3 mb-3 col-md-3 btn-primary" @click="resetVote">Reset</button>
+						<button v-if="canSkipButton" class="btn me-3 mb-3 col-md-3 btn-primary" @click="skipVote">Skip</button>
+						<button v-if="canReVoteButton" class="btn me-3 col-md-3 mb-3 btn-primary" @click="revote">Revote</button>
 					</div>
 				</div>
 			</transition>
 
 			<transition name="fade">
-				<div v-if="room.task" class="row ml-0 mr-0 mt-3 mb-3 pt-0">
+				<div v-if="room.task" class="row ms-0 me-0 mt-3 mb-3 pt-0">
 					<h4 class="d-flex justify-content-between align-items-center mb-3">
 						<span>Сurrent task</span>
 					</h4>

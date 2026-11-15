@@ -1,5 +1,5 @@
 <template>
-	<focusable class="pt-2 pl-2 pr-2 mb-4 p-2" ref="focusable" @blurred="onBlurred">
+	<focusable class="pt-2 ps-2 pe-2 mb-4 p-2" ref="focusable" @blurred="onBlurred">
 		<form v-show="!isPreview" @submit.prevent="submit">
 			<div class="input-group">
 				<textarea
