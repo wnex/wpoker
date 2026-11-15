@@ -2,10 +2,10 @@
 	<transition name="fade">
 		<div v-if="tasks.length || room.isOwner">
 			<h4 class="d-flex justify-content-between align-items-center mb-3">
-				<span>Tasks</span>
+				<span>{{ $t('tasks.title') }}</span>
 				<div>
-					<span class="badge bg-secondary-subtle text-secondary-emphasis" title="Completed tasks/Number of tasks">{{completedTasks}}/{{tasks.length}}</span>
-					<span class="badge bg-primary-subtle text-primary-emphasis ms-2" title="Amount story points">{{amount}}</span>
+					<span class="badge bg-secondary-subtle text-secondary-emphasis" :title="$t('tasks.completed')">{{completedTasks}}/{{tasks.length}}</span>
+					<span class="badge bg-primary-subtle text-primary-emphasis ms-2" :title="$t('tasks.points')">{{amount}}</span>
 				</div>
 			</h4>
 
@@ -14,8 +14,8 @@
 					v-show="room.isOwner && !edit.enabled"
 					@submit="add"
 					:text="text"
-					placeholder="Enter text new task"
-					button="Add task"
+					:placeholder="$t('tasks.add_placeholder')"
+					:button="$t('tasks.add')"
 				></task-form>
 			</transition>
 
@@ -23,8 +23,8 @@
 				v-show="room.isOwner && edit.enabled"
 				@submit="editSave"
 				:text="edit.text"
-				placeholder="Enter text"
-				button="Save"
+				:placeholder="$t('tasks.edit_placeholder')"
+				:button="$t('home.save')"
 				:isEdit="true"
 				ref="editForm"
 			></task-form>
@@ -32,7 +32,7 @@
 			<draggable
 				v-model="tasks"
 				v-bind="dragOptions"
-				@start="drag = true"
+				@start="startDrag"
 				@end="endDrag"
 				handle=".handle"
 			>
@@ -55,11 +55,11 @@
 						
 						<span class="control text-muted">
 							<span v-if="room.isOwner" class="control-owner">
-								<i class="fa fa-fw fa-align-justify handle" title="Sort"></i>
-								<i class="fa fa-fw fa-pencil button-icon" title="Edit" @click.stop="editInit(task.id)"></i>
-								<i class="fa fa-fw fa-trash-o button-icon" title="Delete" @click="remove(task.id)"></i>
+								<i class="fa fa-fw fa-align-justify handle" :title="$t('tasks.sort')"></i>
+								<i class="fa fa-fw fa-pencil button-icon" :title="$t('tasks.edit')" @click.stop="editInit(task.id)"></i>
+								<i class="fa fa-fw fa-trash-o button-icon" :title="$t('tasks.delete')" @click="remove(task.id)"></i>
 							</span>
-							<span v-if="task.story_point_view && !room.isOwner" class="story-point" title="Story points">
+							<span v-if="task.story_point_view && !room.isOwner" class="story-point" :title="$t('tasks.story_points')">
 								<vue-markdown
 									class="view"
 									:html="false"
@@ -69,7 +69,7 @@
 							</span>
 							<div v-if="task.story_point_view && room.isOwner" class="btn-group" role="group">
 								<div class="btn-group" role="group">
-									<span class="story-point btn btn-primary dropdown-toggle" title="Story points" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+									<span class="story-point btn btn-primary dropdown-toggle" :title="$t('tasks.story_points')" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
 										<vue-markdown
 											class="view"
 											:html="false"
@@ -205,8 +205,15 @@
 					});
 			},
 
+			startDrag() {
+				this.drag = true;
+				// пока тянем задачу, текст под курсором не должен выделяться
+				document.body.classList.add('dragging');
+			},
+
 			endDrag() {
 				this.drag = false;
+				document.body.classList.remove('dragging');
 
 				for (var i = 0; i < this.tasks.length; i++) {
 					let item = this.tasks[i];
@@ -236,7 +243,7 @@
 			},
 
 			remove(id) {
-				if (confirm("Remove task?")) {
+				if (confirm(this.$t('confirm.remove_task'))) {
 					let promise = this.socket.request('task.delete', {
 						id: id,
 						user: this.$root.getUser(),

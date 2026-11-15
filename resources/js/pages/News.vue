@@ -1,7 +1,7 @@
 <template>
 	<div>
 		<h4 class="d-flex justify-content-between align-items-center my-4">
-			<span class="text-muted">News</span>
+			<span class="text-muted">{{ $t('news.title') }}</span>
 			<span class="badge text-bg-secondary">{{news.length}}</span>
 		</h4>
 		<div v-for="newItem in news" :key="newItem.id" class="card mb-4">
@@ -12,7 +12,7 @@
 					:anchorAttributes="anchorAttributes"
 					:source="newItem.text"
 				></vue-markdown>
-				<p class="card-text"><small class="text-muted">Created at <timer :created="newItem.created_at"></timer></small></p>
+				<p class="card-text"><small class="text-muted">{{ $t('news.created_at') }} <timer :created="newItem.created_at"></timer></small></p>
 			</div>
 		</div>
 	</div>

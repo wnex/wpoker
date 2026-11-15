@@ -1,7 +1,7 @@
 <template>
 	<div>
 		<h4 class="d-flex justify-content-between align-items-center mb-2">
-			<span class="text-muted">Chat</span>
+			<span class="text-muted">{{ $t("chat.title") }}</span>
 			<!-- <button class="btn btn-sm btn-outline-secondary mb-0" @click="switchShowChatHistory">History</button> -->
 		</h4>
 
@@ -36,21 +36,21 @@
 						class="message-box"
 						ref="message"
 						v-model="message"
-						placeholder="Enter your message"
+						:placeholder="$t('chat.placeholder')"
 						v-autosize="message" rows="1"
 					></textarea>
 				</div>
 			</form>
 
 			<template v-slot:footer>
-				<button @click.prevent="send" class="btn btn-primary btn-sm float-end" :disabled="message.length === 0">Send</button>
+				<button @click.prevent="send" class="btn btn-primary btn-sm float-end" :disabled="message.length === 0">{{ $t('chat.send') }}</button>
 			</template>
 		</focusable>
 
 		<transition name="fade">
 			<div v-show="showMessagesLength > 0" class="chat-block" aria-live="polite" aria-atomic="true">
 				<div class="mb-2" style="display: flex; flex-direction: column;">
-					<button type="submit" @click="clearAll()" class="btn clear-all btn-outline-secondary">Hide all</button>
+					<button type="submit" @click="clearAll()" class="btn clear-all btn-outline-secondary">{{ $t('chat.hide_all') }}</button>
 				</div>
 				<div id="message-block" class="message-block">
 					<transition-group name="list">

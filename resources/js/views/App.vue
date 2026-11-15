@@ -13,31 +13,45 @@
 				<menu-list></menu-list>
 				<div class="dropdown ms-auto bd-mode-toggle">
 					<button class="btn btn-link text-white text-decoration-none dropdown-toggle d-flex align-items-center px-2"
-						id="bd-theme" type="button" aria-expanded="false" data-bs-toggle="dropdown" aria-label="Toggle theme">
+						id="bd-theme" type="button" aria-expanded="false" data-bs-toggle="dropdown" :aria-label="$t('theme.toggle')">
 						<svg class="bi my-1 theme-icon-active" width="1em" height="1em"><use href="#moon-stars-fill"></use></svg>
-						<span class="visually-hidden" id="bd-theme-text">Toggle theme</span>
+						<span class="visually-hidden" id="bd-theme-text">{{ $t('theme.toggle') }}</span>
 					</button>
 					<ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="bd-theme-text">
 						<li>
 							<button type="button" class="dropdown-item d-flex align-items-center" data-bs-theme-value="light" aria-pressed="false">
-								<svg class="bi me-2 opacity-50 theme-icon" width="1em" height="1em"><use href="#sun-fill"></use></svg>
-								Light
+								<svg class="bi me-2 opacity-50 theme-icon" width="1em" height="1em"><use href="#sun-fill"></use></svg>
+								{{ $t('theme.light') }}
 								<svg class="bi ms-auto d-none" width="1em" height="1em"><use href="#check2"></use></svg>
 							</button>
 						</li>
 						<li>
 							<button type="button" class="dropdown-item d-flex align-items-center active" data-bs-theme-value="dark" aria-pressed="true">
-								<svg class="bi me-2 opacity-50 theme-icon" width="1em" height="1em"><use href="#moon-stars-fill"></use></svg>
-								Dark
+								<svg class="bi me-2 opacity-50 theme-icon" width="1em" height="1em"><use href="#moon-stars-fill"></use></svg>
+								{{ $t('theme.dark') }}
 								<svg class="bi ms-auto d-none" width="1em" height="1em"><use href="#check2"></use></svg>
 							</button>
 						</li>
 						<li>
 							<button type="button" class="dropdown-item d-flex align-items-center" data-bs-theme-value="auto" aria-pressed="false">
-								<svg class="bi me-2 opacity-50 theme-icon" width="1em" height="1em"><use href="#circle-half"></use></svg>
-								Auto
+								<svg class="bi me-2 opacity-50 theme-icon" width="1em" height="1em"><use href="#circle-half"></use></svg>
+								{{ $t('theme.auto') }}
 								<svg class="bi ms-auto d-none" width="1em" height="1em"><use href="#check2"></use></svg>
 							</button>
+						</li>
+					</ul>
+				</div>
+				<div class="dropdown ms-1">
+					<button class="btn btn-link text-white text-decoration-none dropdown-toggle d-flex align-items-center px-2"
+						type="button" data-bs-toggle="dropdown" aria-expanded="false" :aria-label="$t('language.label')">
+						<span class="text-uppercase small fw-semibold">{{ locale }}</span>
+					</button>
+					<ul class="dropdown-menu dropdown-menu-end shadow">
+						<li>
+							<a class="dropdown-item" :class="{active: locale === 'en'}" href="/locale/en">{{ $t('language.en') }}</a>
+						</li>
+						<li>
+							<a class="dropdown-item" :class="{active: locale === 'ru'}" href="/locale/ru">{{ $t('language.ru') }}</a>
 						</li>
 					</ul>
 				</div>
@@ -96,6 +110,12 @@
 			if (localStorage.name) {
 				this.name = localStorage.name;
 			}
+		},
+
+		computed: {
+			locale() {
+				return this.$locale();
+			},
 		},
 
 		methods: {

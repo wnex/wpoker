@@ -19,18 +19,18 @@
 		<vue-markdown v-if="isPreview" :html="false" :anchorAttributes="anchorAttributes" :source="textLocal"></vue-markdown>
 
 		<template v-slot:footer>
-			<button class="btn btn-outline-secondary btn-sm me-2" v-show="!isPreview && textLocal.length !== 0" @click.prevent="isPreview = true">Preview</button>
-			<button class="btn btn-outline-secondary btn-sm me-2" v-show="isPreview" @click.prevent="isPreview = false">Edit</button>
+			<button class="btn btn-outline-secondary btn-sm me-2" v-show="!isPreview && textLocal.length !== 0" @click.prevent="isPreview = true">{{ $t('form.preview') }}</button>
+			<button class="btn btn-outline-secondary btn-sm me-2" v-show="isPreview" @click.prevent="isPreview = false">{{ $t('form.edit') }}</button>
 
 			<div v-show="!isEdit" class="btn-group" role="group">
 				<input type="radio" class="btn-check" name="mode" id="modeOnce" value="once" v-model="mode">
-				<label class="btn btn-outline-secondary btn-sm" for="modeOnce">Once</label>
+				<label class="btn btn-outline-secondary btn-sm" for="modeOnce">{{ $t('form.once') }}</label>
 
 				<input type="radio" class="btn-check" name="mode" id="modeMulti" value="multi" v-model="mode">
-				<label class="btn btn-outline-secondary btn-sm" for="modeMulti">Multi</label>
+				<label class="btn btn-outline-secondary btn-sm" for="modeMulti">{{ $t('form.multi') }}</label>
 			</div>
 
-			<button type="button" class="btn btn-outline-secondary btn-sm ms-2" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="Markdown supported" title="Markdown supported" aria-label="Markdown supported">
+			<button type="button" class="btn btn-outline-secondary btn-sm ms-2" data-bs-toggle="tooltip" data-bs-placement="top" :data-bs-title="$t('form.markdown')" :title="$t('form.markdown')" :aria-label="$t('form.markdown')">
 				<i class="fa fa-question-circle-o" aria-hidden="true"></i>
 			</button>
 

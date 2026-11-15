@@ -3,7 +3,7 @@
 		<div v-if="room.isOwner" class="btn-toolbar col-12 d-flex justify-content-between align-items-center mb-2">
 			<div class="btn-group me-3" role="group">
 				<div class="btn-group" role="group">
-					<button class="btn btn-primary btn-sm dropdown-toggle" type="button" id="dropdownMenu2" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">{{ (room.cardset && room.cardset.name) || 'Default' }}</button>
+					<button class="btn btn-primary btn-sm dropdown-toggle" type="button" id="dropdownMenu2" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">{{ (room.cardset && room.cardset.name) || $t('home.default_set') }}</button>
 					<div class="dropdown-menu">
 						<button v-for="(cardset, index) in cardsets" :key="index" @click="setCardSet(index)" class="dropdown-item btn-sm" type="button">
 							{{ index }}
@@ -12,8 +12,8 @@
 				</div>
 			</div>
 			<div class="btn-group" role="group">
-				<button v-if="!editing" type="button" @click="editing = !editing" class="btn btn-sm" :class="{'btn-success': editing, 'btn-outline-success': !editing}">Edit card set</button>
-				<button v-if="editing" type="button" @click="saveCardSet" class="btn btn-sm btn-success">Save card set</button>
+				<button v-if="!editing" type="button" @click="editing = !editing" class="btn btn-sm" :class="{'btn-success': editing, 'btn-outline-success': !editing}">{{ $t('cards.edit_set') }}</button>
+				<button v-if="editing" type="button" @click="saveCardSet" class="btn btn-sm btn-success">{{ $t('cards.save_set') }}</button>
 			</div>
 		</div>
 
@@ -51,7 +51,7 @@
 									<input v-model="card.color" type="text" class="form-control" aria-label="Small" aria-describedby="color">
 								</div>
 								<div class="input-group input-group-sm mb-1">
-									<button type="button" @click="deleteCard(index)" class="btn btn-danger btn-sm">Delete card</button>
+									<button type="button" @click="deleteCard(index)" class="btn btn-danger btn-sm">{{ $t('cards.delete_card') }}</button>
 								</div>
 							</div>
 						</div>
@@ -68,7 +68,7 @@
 					</div>
 					<div class="back">
 						<div class="poker-card-front new-card" @click="newCard()">
-							<span>New</span>
+							<span>{{ $t('cards.new') }}</span>
 						</div>
 					</div>
 				</div>
@@ -191,11 +191,11 @@
 
 			deleteCard(id) {
 				if (this.cards.length === 2) {
-					alert('Minimum number of cards in a set 2.');
+					alert(this.$t('confirm.min_cards'));
 					return false;
 				}
 
-				if (confirm('Delete this card?')) {
+				if (confirm(this.$t('confirm.delete_card'))) {
 					this.cards.splice(id, 1);
 				}
 			},

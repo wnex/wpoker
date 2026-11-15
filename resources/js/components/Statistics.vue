@@ -1,5 +1,5 @@
 <template>
-	<span>Online {{quantity}} users</span>
+	<span>{{ $t('users.online', { count: quantity }) }}</span>
 </template>
 
 <script>

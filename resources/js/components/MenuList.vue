@@ -3,7 +3,7 @@
 		<ul class="navbar-nav">
 			<li v-for="item in list" :key="item.route" class="nav-item" :class="{active: isCurrent(item.route)}">
 				<router-link class="nav-link" :to="{name: item.route, params: item.params}">
-					{{item.title}}<span v-if="isCurrent(item.route)" class="sr-only">(current)</span>
+					{{ $t(item.title) }}<span v-if="isCurrent(item.route)" class="sr-only">{{ $t('nav.current') }}</span>
 				</router-link>
 			</li>
 		</ul>
@@ -18,17 +18,17 @@
 			return {
 				list: [
 					{
-						title: 'Home',
+						title: 'nav.home',
 						route: 'home',
 						params: {},
 					},
 					{
-						title: 'News',
+						title: 'nav.news',
 						route: 'news',
 						params: {},
 					},
 					{
-						title: 'About',
+						title: 'nav.about',
 						route: 'about',
 						params: {},
 					},

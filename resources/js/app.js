@@ -9,6 +9,34 @@ import App from '@/js/views/App.vue';
 import VueCookies from 'vue-cookies';
 Vue.use(VueCookies);
 
+/*
+ * Переводы приходят из resources/lang/<locale>/ui.php через app.blade.php.
+ * Использование в шаблонах: {{ $t('tasks.title') }} или {{ $t('users.online', {count: 5}) }}
+ */
+Vue.prototype.$t = function (key, params) {
+	const dictionary = window.translations || {};
+
+	const value = key.split('.').reduce((acc, part) => {
+		return acc && acc[part] !== undefined ? acc[part] : undefined;
+	}, dictionary);
+
+	if (value === undefined) {
+		return key;
+	}
+
+	if (!params) {
+		return value;
+	}
+
+	return Object.keys(params).reduce((text, name) => {
+		return text.split(':' + name).join(params[name]);
+	}, value);
+};
+
+Vue.prototype.$locale = function () {
+	return window.locale || 'en';
+};
+
 const app = new Vue({
 	render: (h) => h(App),
 	router: Routes,

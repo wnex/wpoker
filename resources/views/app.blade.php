@@ -16,7 +16,11 @@
 	<meta property="og:description" content="Free website for scrum planning online." />
 	<meta property="og:image" content="{{ $meta['image'] }}" />
 
-	<script>var meta = @json($meta);</script>
+	<script>
+		var meta = @json($meta);
+		window.translations = @json(__('ui'));
+		window.locale = @json(app()->getLocale());
+	</script>
 
 	<!-- Styles -->
 	<link rel="stylesheet" type="text/css" href="https://stackpath.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">

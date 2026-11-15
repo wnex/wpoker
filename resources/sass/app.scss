@@ -62,3 +62,10 @@ p:last-of-type {
 svg.bi {
     fill: currentColor;
 }
+
+/* во время переноса задачи подсветка выделения не должна тянуться за курсором */
+body.dragging,
+body.dragging * {
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}

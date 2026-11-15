@@ -12,8 +12,8 @@
 					<form v-if="room.isOwner && changeRoomNameSwitcher" @submit.prevent="saveRoomName">
 						<text-error :text="changeRoomNameErrorText"></text-error>
 						<div class="input-group">
-							<input type="text" v-model="room.name" class="form-control" placeholder="Enter room name">
-								<button type="submit" class="btn btn-secondary">Save</button>
+							<input type="text" v-model="room.name" class="form-control" :placeholder="$t('room.name_placeholder')">
+								<button type="submit" class="btn btn-secondary">{{ $t('home.save') }}</button>
 						</div>
 					</form>
 
@@ -21,12 +21,12 @@
 						v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher"
 						class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"
 						@click="editRoomName"
-						title="Edit room's name"
+						:title="$t('room.edit_name')"
 						role="button"
 					>
 						<i class="fa fa-fw fa-pencil" aria-hidden="true"></i>
 					</span>
-					<span v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" @click="setPassword" title="Set password">
+					<span v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" @click="setPassword" :title="$t('room.set_password')">
 						<i class="fa fa-fw" :class="{'fa-unlock': !room.hasPassword, 'fa-lock': room.hasPassword}" aria-hidden="true"></i>
 					</span>
 					<span v-if="room.name !== '' && !room.isOwner" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button">
@@ -43,7 +43,7 @@
 						<div class="modal-dialog">
 							<div class="modal-content">
 								<div class="modal-header">
-									<h1 class="modal-title fs-5" id="qrcodeModalLabel">Share QR Code</h1>
+									<h1 class="modal-title fs-5" id="qrcodeModalLabel">{{ $t('room.share') }}</h1>
 									<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 								</div>
 								<div class="modal-body" style="text-align: center;">
@@ -51,7 +51,7 @@
 									<a :href="fullPageUrl">{{ fullPageUrl }}</a>
 								</div>
 								<div class="modal-footer">
-									<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+									<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ $t('room.close') }}</button>
 								</div>
 							</div>
 						</div>
@@ -65,17 +65,17 @@
 
 			<transition name="fade">
 				<div v-if="room.isOwner" class="d-flex gap-2 mb-3">
-					<button v-if="stage === 0" class="btn btn-primary" @click="startVote">Start vote</button>
-					<button v-if="stage === 1 || stage === 2" class="btn btn-primary" @click="resetVote">Reset</button>
-					<button v-if="canSkipButton" class="btn btn-primary" @click="skipVote">Skip</button>
-					<button v-if="canReVoteButton" class="btn btn-primary" @click="revote">Revote</button>
+					<button v-if="stage === 0" class="btn btn-primary" @click="startVote">{{ $t('room.start_vote') }}</button>
+					<button v-if="stage === 1 || stage === 2" class="btn btn-primary" @click="resetVote">{{ $t('room.reset') }}</button>
+					<button v-if="canSkipButton" class="btn btn-primary" @click="skipVote">{{ $t('room.skip') }}</button>
+					<button v-if="canReVoteButton" class="btn btn-primary" @click="revote">{{ $t('room.revote') }}</button>
 				</div>
 			</transition>
 
 			<transition name="fade">
 				<div v-if="room.task" class="row mt-3 mb-3 pt-0">
 					<h4 class="d-flex justify-content-between align-items-center mb-3">
-						<span>Сurrent task</span>
+						<span>{{ $t('room.current_task') }}</span>
 					</h4>
 
 					<div class="mb-2 col-12">
@@ -351,7 +351,7 @@
 
 				this.$root.setTitle(data.name);
 
-				let password = prompt(`Enter the password for the room "${data.name}"`);
+				let password = prompt(this.$t('prompts.room_password_named', { name: data.name }));
 				if (password !== null && password.length !== 0) {
 					this.socket.send({
 						'action': 'room.enter',
@@ -416,7 +416,7 @@
 			},
 
 			skipVote() {
-				if (confirm('Skip the current task?')) {
+				if (confirm(this.$t('confirm.skip_task'))) {
 					this.socket.send({
 						'action': 'room.task.approve',
 						'id': this.room.task.id,
@@ -464,7 +464,7 @@
 
 			setPassword() {
 				if (this.room.isOwner) {
-					let password = prompt(`Enter the password for the room. Empty password will unlock the room.`);
+					let password = prompt(this.$t('prompts.room_password'));
 
 					if (password !== null) {
 						let promise = this.socket.request('room.update', {
@@ -485,7 +485,7 @@
 			saveRoomName() {
 				if (this.room.isOwner) {
 					if (this.room.name === null || this.room.name.length === 0) {
-						this.changeRoomNameErrorText = 'Empty name.';
+						this.changeRoomNameErrorText = this.$t('errors.empty_name');
 						return;
 					}
 

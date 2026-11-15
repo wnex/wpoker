@@ -2,14 +2,14 @@
 	<transition name="fade">
 		<div v-if="users.length">
 			<h4 class="d-flex justify-content-between align-items-center mb-2">
-				<span class="text-muted">Users</span>
+				<span class="text-muted">{{ $t("users.title") }}</span>
 				<span class="badge text-bg-secondary">{{users.length}}</span>
 			</h4>
 			<ul class="list-group mb-3">
 				<user v-for="user in sortedUsers" :key="user.id" :socket="socket" :user="user" :room="room"></user>
 
 				<li v-if="average !== null && average != 0" class="list-group-item d-flex justify-content-between">
-					<span>Average</span>
+					<span>{{ $t('users.average') }}</span>
 					<strong>{{average}}</strong>
 				</li>
 

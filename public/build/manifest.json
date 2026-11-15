@@ -8,12 +8,12 @@
     "src": "node_modules/bootstrap-icons/font/fonts/bootstrap-icons.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-UPU3haXZ.js",
+    "file": "assets/app-ChojdlZB.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "css": [
-      "assets/app-gM3nq69V.css"
+      "assets/app-CJ40MRKE.css"
     ],
     "assets": [
       "assets/bootstrap-icons-DJdhg9lH.woff2",

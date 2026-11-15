@@ -1,17 +1,17 @@
 <template>
 	<div class="row">
 		<div class="col-md-8 order-md-1">
-			<h4 class="mb-3">Your rooms</h4>
+			<h4 class="mb-3">{{ $t('home.your_rooms') }}</h4>
 			<form @submit.prevent="createRoom" class="mb-4">
 				<text-error :text="roomErrorText"></text-error>
 				<div class="input-group">
-					<input type="text" v-model="nameNewRoom" class="form-control" placeholder="Enter the name of the new room">
-						<button type="submit" class="btn btn-primary">Create room</button>
+					<input type="text" v-model="nameNewRoom" class="form-control" :placeholder="$t('home.room_name')">
+						<button type="submit" class="btn btn-primary">{{ $t('home.create_room') }}</button>
 				</div>
 				<small class="text-muted">
-					This site is protected by reCAPTCHA and the Google
-						<a href="https://policies.google.com/privacy" rel="nofollow" target="_blank">Privacy Policy</a> and
-						<a href="https://policies.google.com/terms" rel="nofollow" target="_blank">Terms of Service</a> apply.
+					{{ $t('home.recaptcha') }}
+						<a href="https://policies.google.com/privacy" rel="nofollow" target="_blank">{{ $t('home.privacy') }}</a> {{ $t('home.and') }}
+						<a href="https://policies.google.com/terms" rel="nofollow" target="_blank">{{ $t('home.terms') }}</a> {{ $t('home.apply') }}
 				</small>
 			</form>
 
@@ -22,17 +22,17 @@
 							<h6 class="my-0">{{room.name}}</h6>
 						</router-link>
 						<small class="text-muted">
-							Set: {{ room.cardset ? room.cardset.name : 'Default' }} &bull;
-							Updated at <timer :created="room.updated_at"></timer></small>
+							{{ $t('home.set') }} {{ room.cardset ? room.cardset.name : $t('home.default_set') }} &bull;
+							{{ $t('home.updated_at') }} <timer :created="room.updated_at"></timer></small>
 					</span>
 					<span>
-						<span class="badge wn-button" @click="setPassword(room.id)" title="Set password">
+						<span class="badge wn-button" @click="setPassword(room.id)" :title="$t('home.set_password')">
 							<i class="fa fa-fw" :class="{'fa-unlock': !room.hasPassword, 'fa-lock': room.hasPassword}" aria-hidden="true"></i>
 						</span>
-						<span class="badge wn-button" @click="cloneRoom(room.id, room.name)" title="Clone the room">
+						<span class="badge wn-button" @click="cloneRoom(room.id, room.name)" :title="$t('home.clone_room')">
 							<i class="fa fa-fw fa-clone" aria-hidden="true"></i>
 						</span>
-						<span class="badge wn-button" @click="deleteRoom(room.id)" title="Delete the room">
+						<span class="badge wn-button" @click="deleteRoom(room.id)" :title="$t('home.delete_room')">
 							<i class="fa fa-fw fa-trash-o" aria-hidden="true"></i>
 						</span>
 					</span>
@@ -40,17 +40,17 @@
 			</ul>
 		</div>
 		<div class="col-md-4 order-md-2 mb-4">
-			<h4 class="d-flex justify-content-between align-items-center mb-3">Your name</h4>
+			<h4 class="d-flex justify-content-between align-items-center mb-3">{{ $t('home.your_name') }}</h4>
 
 			<form @submit.prevent="saveName" class="mb-4">
 				<text-error :text="changeNameErrorText"></text-error>
 				<div class="input-group">
-					<input type="text" v-model="name" class="form-control" placeholder="Enter your name">
-						<button type="submit" class="btn btn-secondary">Save</button>
+					<input type="text" v-model="name" class="form-control" :placeholder="$t('home.name_placeholder')">
+						<button type="submit" class="btn btn-secondary">{{ $t('home.save') }}</button>
 				</div>
 			</form>
 
-			<h4 class="d-flex justify-content-between align-items-center mb-3">Your secret UUID</h4>
+			<h4 class="d-flex justify-content-between align-items-center mb-3">{{ $t('home.secret_uuid') }}</h4>
 			<div class="input-group mb-3">
 				<input :type="uidVisibility ? 'text' : 'password'" @focus="$event.target.select()" :value="$root.getUser()" readonly class="form-control">
 					<button @click="uidVisibility = !uidVisibility" type="button" class="btn btn-outline-secondary">
@@ -59,15 +59,15 @@
 					<button @click="changeUid" type="button" class="btn btn-outline-secondary">
 						<i class="fa fa-pencil-square-o" aria-hidden="true"></i>
 					</button>
-					<button @click="copyUid" type="button" class="btn btn-outline-secondary">Copy</button>
+					<button @click="copyUid" type="button" class="btn btn-outline-secondary">{{ $t('home.copy') }}</button>
 			</div>
 			<div class="mb-4">
-				<p>This is your unique user ID. Your rooms are tied to it and your owner rights are determined by it.</p>
-				<p>You can copy and paste it on your other devices so you can access your rooms from all your devices.</p>
-				<p>Do not share this code with other people.</p>
+				<p>{{ $t('home.uuid_help_1') }}</p>
+				<p>{{ $t('home.uuid_help_2') }}</p>
+				<p>{{ $t('home.uuid_help_3') }}</p>
 			</div>
 
-			<h4 v-if="visitHistory.length > 0" class="d-flex justify-content-between align-items-center mb-3">Visit history</h4>
+			<h4 v-if="visitHistory.length > 0" class="d-flex justify-content-between align-items-center mb-3">{{ $t('home.visit_history') }}</h4>
 			<div v-if="visitHistory.length > 0">
 				<div v-for="room in visitHistory">
 					<router-link link :to="{name: 'room', params: {hash: room.hash}}" style="cursor: pointer;">
@@ -142,7 +142,7 @@
 
 			saveName() {
 				if (this.name === '') {
-					this.changeNameErrorText = 'Empty name.';
+					this.changeNameErrorText = this.$t('errors.empty_name');
 					return false;
 				}
 
@@ -164,7 +164,7 @@
 
 			async createRoom() {
 				if (this.nameNewRoom === '') {
-					this.roomErrorText = 'Empty name.';
+					this.roomErrorText = this.$t('errors.empty_name');
 					return false;
 				}
 
@@ -185,7 +185,7 @@
 			},
 
 			async cloneRoom(id, cloneName) {
-				let name = prompt(`Enter the new room name`, cloneName);
+				let name = prompt(this.$t('prompts.new_room_name'), cloneName);
 
 				if (name === '') {
 					return false;
@@ -206,7 +206,7 @@
 			},
 
 			deleteRoom(id) {
-				if (confirm("Delete room?")) {
+				if (confirm(this.$t('confirm.delete_room'))) {
 					let promise = this.socket.request('room.delete', {
 						id: id,
 						owner: this.$root.getUser(),
@@ -223,7 +223,7 @@
 			},
 
 			setPassword(id) {
-				let password = prompt(`Enter the password for the room. Empty password will unlock the room.`);
+				let password = prompt(this.$t('prompts.room_password'));
 
 				if (password !== null) {
 					let promise = this.socket.request('room.update', {
@@ -248,17 +248,17 @@
 			},
 
 			changeUid() {
-				let uid = prompt(`Enter UID`);
+				let uid = prompt(this.$t('prompts.uid'));
 
 				if (uid === null || uid === '') {
-					return alert('Empty UID.');
+					return alert(this.$t('errors.empty_uid'));
 				}
 
 				if (!uuidValidate(uid)) {
-					return alert('Not a valid UID.');
+					return alert(this.$t('errors.invalid_uid'));
 				}
 
-				if (confirm('Are you confident? All your current data will be rebound to the new UID.')) {
+				if (confirm(this.$t('confirm.rebind'))) {
 					let promise = this.socket.request('room.rebind', {
 						owner: this.$root.getUser(),
 						new_uid: uid,
