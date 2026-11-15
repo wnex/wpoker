@@ -336,6 +336,7 @@
 	/* entire container, keeps perspective */
 	.flip-container {
 		perspective: 1000px;
+		width: 100%;
 	}
 
 	/* flip the pane when hovered */
@@ -355,8 +356,9 @@
 		position: relative;
 
 		width: 100%;
-		/* 3:4 Aspect Ratio */
-		/* padding-top: 150%; */
+		/* пропорции игральной карты: соотношение сторон держится при любой ширине
+		   колонки, иначе высоту задаёт flex-растяжение и карточки вытягиваются */
+		aspect-ratio: 2 / 3;
 	}
 
 	/* hide back of pane during swap */
@@ -460,7 +462,9 @@
 		overflow: hidden;
 		//position: relative;
 		width: var(--w, #{$w});
-		height: var(--h, #{$h});
+		/* высоту берём от flipper (aspect-ratio 2:3), иначе карточка фиксирована
+		   в 150px и не совпадает с оборотной стороной */
+		height: var(--h, 100%);
 		border-radius: .5em;
 		background: linear-gradient(var(--ang, 180deg), $c0, $c1);
 		box-shadow: 0px 0px 5px #000;
