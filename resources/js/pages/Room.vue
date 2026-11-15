@@ -19,20 +19,20 @@
 
 					<span
 						v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher"
-						class="badge bg-secondary-subtle text-secondary-emphasis"
+						class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"
 						@click="editRoomName"
 						title="Edit room's name"
 						role="button"
 					>
 						<i class="fa fa-fw fa-pencil" aria-hidden="true"></i>
 					</span>
-					<span v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis" role="button" @click="setPassword" title="Set password">
+					<span v-if="room.name !== '' && room.isOwner && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" @click="setPassword" title="Set password">
 						<i class="fa fa-fw" :class="{'fa-unlock': !room.hasPassword, 'fa-lock': room.hasPassword}" aria-hidden="true"></i>
 					</span>
-					<span v-if="room.name !== '' && !room.isOwner" class="badge bg-secondary-subtle text-secondary-emphasis" role="button">
+					<span v-if="room.name !== '' && !room.isOwner" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button">
 						<i class="fa" :class="{'fa-unlock': !room.hasPassword, 'fa-lock': room.hasPassword}" aria-hidden="true"></i>
 					</span>
-					<span v-if="room.name !== '' && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis" role="button" data-bs-toggle="modal" data-bs-target="#qrcodeModal">
+					<span v-if="room.name !== '' && !changeRoomNameSwitcher" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" data-bs-toggle="modal" data-bs-target="#qrcodeModal">
 						<i class="fa fa-fw fa-share" aria-hidden="true"></i>
 					</span>
 
@@ -58,19 +58,17 @@
 					</div>
 
 				</div>
-				<span v-show="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis"><stopwatch ref="stopwatch"></stopwatch></span>
+				<span v-show="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"><stopwatch ref="stopwatch"></stopwatch></span>
 			</div>
 
 			<cards ref="cards" :socket="socket" :canVote="canVote" :room="room" :users="users"></cards>
 
 			<transition name="fade">
-				<div v-if="room.isOwner" class="row ms-0">
-					<div class="d-flex gap-2">
-						<button v-if="stage === 0" class="btn me-3 col-md-3 mb-3 btn-primary" @click="startVote">Start vote</button>
-						<button v-if="stage === 1 || stage === 2" class="btn me-3 mb-3 col-md-3 btn-primary" @click="resetVote">Reset</button>
-						<button v-if="canSkipButton" class="btn me-3 mb-3 col-md-3 btn-primary" @click="skipVote">Skip</button>
-						<button v-if="canReVoteButton" class="btn me-3 col-md-3 mb-3 btn-primary" @click="revote">Revote</button>
-					</div>
+				<div v-if="room.isOwner" class="d-flex gap-2 mb-3">
+					<button v-if="stage === 0" class="btn btn-primary" @click="startVote">Start vote</button>
+					<button v-if="stage === 1 || stage === 2" class="btn btn-primary" @click="resetVote">Reset</button>
+					<button v-if="canSkipButton" class="btn btn-primary" @click="skipVote">Skip</button>
+					<button v-if="canReVoteButton" class="btn btn-primary" @click="revote">Revote</button>
 				</div>
 			</transition>
 

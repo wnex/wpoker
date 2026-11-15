@@ -5,7 +5,7 @@
 				<span>Tasks</span>
 				<div>
 					<span class="badge bg-secondary-subtle text-secondary-emphasis" title="Completed tasks/Number of tasks">{{completedTasks}}/{{tasks.length}}</span>
-					<span class="badge bg-primary-subtle text-primary-emphasis" title="Amount story points">{{amount}}</span>
+					<span class="badge bg-primary-subtle text-primary-emphasis ms-2" title="Amount story points">{{amount}}</span>
 				</div>
 			</h4>
 

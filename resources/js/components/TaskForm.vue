@@ -1,5 +1,5 @@
 <template>
-	<focusable class="pt-2 ps-2 pe-2 mb-4 p-2" ref="focusable" @blurred="onBlurred">
+	<focusable class="pt-2 ps-2 pe-2 mb-4 p-2" ref="focusable" @blurred="onBlurred" @focusin.native="initTooltip">
 		<form v-show="!isPreview" @submit.prevent="submit">
 			<div class="input-group">
 				<textarea
@@ -19,18 +19,18 @@
 		<vue-markdown v-if="isPreview" :html="false" :anchorAttributes="anchorAttributes" :source="textLocal"></vue-markdown>
 
 		<template v-slot:footer>
-			<button class="btn btn-light btn-sm" v-show="!isPreview && textLocal.length !== 0" @click.prevent="isPreview = true">Preview</button>
-			<button class="btn btn-light btn-sm" v-show="isPreview" @click.prevent="isPreview = false">Edit</button>
+			<button class="btn btn-outline-secondary btn-sm me-2" v-show="!isPreview && textLocal.length !== 0" @click.prevent="isPreview = true">Preview</button>
+			<button class="btn btn-outline-secondary btn-sm me-2" v-show="isPreview" @click.prevent="isPreview = false">Edit</button>
 
 			<div v-show="!isEdit" class="btn-group" role="group">
 				<input type="radio" class="btn-check" name="mode" id="modeOnce" value="once" v-model="mode">
-				<label class="btn btn-light btn-sm" for="modeOnce">Once</label>
+				<label class="btn btn-outline-secondary btn-sm" for="modeOnce">Once</label>
 
 				<input type="radio" class="btn-check" name="mode" id="modeMulti" value="multi" v-model="mode">
-				<label class="btn btn-light btn-sm" for="modeMulti">Multi</label>
+				<label class="btn btn-outline-secondary btn-sm" for="modeMulti">Multi</label>
 			</div>
 
-			<button type="button" class="btn btn-light btn-sm" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="Markdown supported">
+			<button type="button" class="btn btn-outline-secondary btn-sm ms-2" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="Markdown supported" title="Markdown supported" aria-label="Markdown supported">
 				<i class="fa fa-question-circle-o" aria-hidden="true"></i>
 			</button>
 
@@ -48,6 +48,7 @@
 <script>
 	import VueMarkdown from 'vue-markdown';
 	import Focusable from '@/js/components/Focusable.vue';
+	import { Tooltip } from 'bootstrap';
 
 	import Vue from 'vue';
 	import VueAutosize from 'autosize-vue';
@@ -91,7 +92,22 @@
 			mode: 'once',
 		}),
 
+		mounted() {
+			this.initTooltip();
+		},
+
 		methods: {
+			// Bootstrap 5 не включает подсказки сам, а кнопка «?» появляется
+			// только когда форма в фокусе — поэтому инициализируем по focusin
+			initTooltip() {
+				this.$nextTick(() => {
+					this.$el.querySelectorAll('[data-bs-toggle="tooltip"]:not([data-tooltip-init])').forEach((el) => {
+						el.setAttribute('data-tooltip-init', '1');
+						new Tooltip(el);
+					});
+				});
+			},
+
 			onPasteImage(pasteEvent) {
 				if(pasteEvent.clipboardData == false){
 				    if(typeof(callback) == "function"){
