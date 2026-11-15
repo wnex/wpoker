@@ -24,7 +24,12 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        // $schedule->command('inspire')->hourly();
+        // Запираем случайным паролем комнаты, где дольше недели не было активности.
+        // Владелец входит по своему uid и без пароля, остальные — нет.
+        $schedule->command('rooms:lock-stale --days=7')
+            ->dailyAt('04:15')
+            ->withoutOverlapping()
+            ->runInBackground();
     }
 
     /**

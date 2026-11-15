@@ -73,7 +73,7 @@
 			</transition>
 
 			<transition name="fade">
-				<div v-if="room.task" class="row ms-0 me-0 mt-3 mb-3 pt-0">
+				<div v-if="room.task" class="row mt-3 mb-3 pt-0">
 					<h4 class="d-flex justify-content-between align-items-center mb-3">
 						<span>Сurrent task</span>
 					</h4>

@@ -318,7 +318,17 @@
 					animation: 200,
 					group: "description",
 					disabled: false,
-					ghostClass: "ghost"
+					ghostClass: "ghost",
+					// свой drag вместо нативного HTML5: у нативного не работает
+					// автопрокрутка, и задачу нельзя утащить за пределы экрана
+					forceFallback: true,
+					fallbackOnBody: true,
+					fallbackTolerance: 3,
+					// автопрокрутка страницы, когда курсор у края окна
+					scroll: true,
+					scrollSensitivity: 100,
+					scrollSpeed: 18,
+					bubbleScroll: true,
 				};
 			},
 

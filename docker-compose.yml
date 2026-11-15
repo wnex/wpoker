@@ -72,6 +72,30 @@ services:
       app:
         condition: service_started
 
+  # Планировщик Laravel: выполняет задачи из App\Console\Kernel::schedule().
+  # schedule:work крутится в цикле и сам запускает задачи по расписанию —
+  # это штатный способ для контейнеров, cron внутри образа не нужен.
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php.cli.dockerfile
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+    environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-wpoker}
+      DB_USERNAME: ${DB_USERNAME:-wpoker}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+    command: ["wait-for-db", "php", "/var/www/html/artisan", "schedule:work"]
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+
   # База данных. Данные в именованном томе — переживают пересоздание контейнеров.
   db:
     image: mariadb:11.4
