@@ -50,6 +50,36 @@ docker compose --profile dev up vite
 
 В продакшене Vite не нужен: собранные файлы лежат в `public/build`.
 
+## Прод через Docker
+
+Прод — это та же база плюс надстройка `docker-compose.prod.yml`:
+
+```bash
+cp .env.example .env      # и заполнить под прод
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+Что добавляет надстройка:
+
+| | локально (dev) | прод |
+|---|---|---|
+| перезапуск | вручную | `restart: always` — поднимется после падения и перезагрузки |
+| opcache | проверяет mtime (правки видны через 2 с) | `validate_timestamps=0` — код считается неизменным |
+| кеши | конфиг и маршруты; шаблоны — если кеша нет | `php artisan optimize` при каждом старте (конфиг + маршруты + шаблоны) |
+| composer | с dev-пакетами | `--no-dev` |
+
+Порты в `.env`: `HTTP_PORT=80`, `SOCKET_PORT=3000`. Если перед приложением
+стоит внешний reverse proxy — оставить `HTTP_PORT=8080` и направить прокси туда.
+
+После обновления кода на сервере:
+
+```bash
+git pull
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+`optimize` выполняется в entrypoint, поэтому кеши пересобираются сами.
+
 ## Запуск без Docker (LXC / VPS)
 
 Нужны `php8.5-fpm`, `nginx`, `mariadb-server` и расширения

@@ -16,7 +16,7 @@
 							class="toast show mb-1"
 						>
 							<div class="toast-body">
-								<strong class="me-auto">{{message.author_name}}:</strong>
+								<strong class="me-2">{{ message.author_name }}:</strong>
 								<small class="text-muted"><timer :created="message.date"></timer></small>
 								<vue-markdown :html="false" :anchorAttributes="{target: 'blank', rel: 'nofollow'}">{{message.message}}</vue-markdown>
 							</div>

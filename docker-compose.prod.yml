@@ -1,33 +1,35 @@
-version: '3.8'
+# Прод-надстройка над docker-compose.yml.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Чем отличается от локального запуска:
+#   * контейнеры поднимаются сами после падения и перезагрузки хоста (restart: always)
+#   * opcache не проверяет mtime файлов — код считается неизменным (docker/php-prod.ini)
+#   * при старте выполняется `php artisan optimize`: кеш конфига, маршрутов
+#     и шаблонов (в деве он ставится только при пустом кеше)
+#   * composer ставится без dev-пакетов
+#
+# Порты и адреса задаются в .env на сервере: HTTP_PORT=80, SOCKET_PORT=3000.
+# Если перед приложением стоит внешний reverse proxy (Nginx Proxy Manager),
+# оставьте HTTP_PORT=8080 и направьте прокси на него.
 
 services:
-  restart: unless-stopped
-  nginx:
-    image: nginx:latest
-    ports:
-      - "80:80"
+  app:
+    restart: always
+    environment:
+      APP_OPTIMIZE: "1"
     volumes:
-      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
-      - .:/var/www/html:ro
-    depends_on:
-      - php-fpm
-      - php-daemon
+      # перекрываем dev-настройки PHP прод-настройками
+      - ./docker/php-prod.ini:/usr/local/etc/php/conf.d/zz-app.ini:ro
 
-  php-fpm:
-    restart: unless-stopped
-    build:
-      context: ./docker
-      dockerfile: php.dockerfile
-    volumes:
-      - .:/var/www/html:ro
+  web:
+    restart: always
 
-  php-daemon:
-    restart: unless-stopped
-    build:
-      context: ./docker
-      dockerfile: php.cli.dockerfile
-    ports:
-      - "${APP_SOCKET_PORT:-3000}:${APP_SOCKET_PORT:-3000}"
-    command: php /app/artisan workman start
-    volumes:
-      - .:/app:ro
+  socket:
+    restart: always
+
+  scheduler:
+    restart: always
+
+  db:
+    restart: always

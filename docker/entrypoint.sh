@@ -23,7 +23,12 @@ fi
 
 if [ "$need_install" = "1" ]; then
     echo "[entrypoint] composer install"
-    composer install --no-interaction --prefer-dist --no-progress
+    if [ "${APP_OPTIMIZE:-0}" = "1" ]; then
+        # прод: dev-пакеты (phpunit, psalm) не нужны
+        composer install --no-interaction --prefer-dist --no-progress --no-dev
+    else
+        composer install --no-interaction --prefer-dist --no-progress
+    fi
 else
     echo "[entrypoint] зависимости актуальны, composer пропущен"
 fi
@@ -57,16 +62,20 @@ if [ ! -f public/vendor/orchid/mix-manifest.json ]; then
     php artisan orchid:publish --no-interaction || true
 fi
 
-# кеш конфига/маршрутов/шаблонов: без него первый запрос компилирует blade
-# через bind-mount, а на Windows это десятки секунд. Шаблоны (storage/framework/views)
-# переживают перезапуск контейнера, поэтому компилируем их только когда кеша нет.
-echo "[entrypoint] кеширование конфига и маршрутов"
-php artisan config:cache --no-interaction || true
-php artisan event:cache --no-interaction || true
-php artisan route:cache --no-interaction || true
-if [ -z "$(ls -A storage/framework/views 2>/dev/null)" ]; then
-    echo "[entrypoint] первая компиляция шаблонов"
-    php artisan view:cache --no-interaction || true
+if [ "${APP_OPTIMIZE:-0}" = "1" ]; then
+    # прод: код между деплоями не меняется — кешируем всё разом
+    echo "[entrypoint] php artisan optimize (config + routes + views)"
+    php artisan optimize --no-interaction || true
+else
+    # дев: конфиг и маршруты кешируем всегда, шаблоны — только когда кеша нет
+    echo "[entrypoint] кеширование конфига и маршрутов"
+    php artisan config:cache --no-interaction || true
+    php artisan event:cache --no-interaction || true
+    php artisan route:cache --no-interaction || true
+    if [ -z "$(ls -A storage/framework/views 2>/dev/null)" ]; then
+        echo "[entrypoint] первая компиляция шаблонов"
+        php artisan view:cache --no-interaction || true
+    fi
 fi
 
 chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true

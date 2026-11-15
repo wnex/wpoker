@@ -46,7 +46,10 @@ class TasksControllerTest extends TestCase
 			'text' => $faker->text,
 		];
 		$tasksRepository = $this->createMock(\App\Repositories\TasksRepositoryInterface::class);
-		$tasksRepository->expects($this->once())->method('update')->with($params)->willReturn(new Tasks);
+		// контроллер всегда передаёт story_point и story_point_view (могут быть null)
+		$tasksRepository->expects($this->once())->method('update')
+			->with($params + ['story_point' => null, 'story_point_view' => null])
+			->willReturn(new Tasks);
 		$this->app->instance(\App\Repositories\TasksRepositoryInterface::class, $tasksRepository);
 
 		$response = $this->app->call('\App\Http\Controllers\TasksController@update', ['params' => $params]);

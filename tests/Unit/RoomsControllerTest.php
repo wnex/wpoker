@@ -19,7 +19,9 @@ class RoomsControllerTest extends TestCase
 			'owner' => md5((string)time()),
 		];
 		$repository = $this->createMock(\App\Repositories\RoomsRepositoryInterface::class);
-		$repository->expects($this->once())->method('create')->with($params)->willReturn(new Rooms);
+		// контроллер передаёт в репозиторий ещё и clone (по умолчанию 0)
+		$repository->expects($this->once())->method('create')
+			->with($params + ['clone' => 0])->willReturn(new Rooms);
 		$this->app->instance(\App\Repositories\RoomsRepositoryInterface::class, $repository);
 
 		$response = $this->app->call('\App\Http\Controllers\RoomsController@create', ['params' => $params]);

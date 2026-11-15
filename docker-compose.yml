@@ -16,7 +16,6 @@ services:
       args:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
-    restart: unless-stopped
     working_dir: /var/www/html
     volumes:
       - .:/var/www/html
@@ -39,7 +38,6 @@ services:
   # nginx: точка входа, сюда смотрит внешний reverse proxy
   web:
     image: nginx:1.27-alpine
-    restart: unless-stopped
     ports:
       - "${HTTP_PORT:-8080}:80"
     volumes:
@@ -53,7 +51,6 @@ services:
     build:
       context: .
       dockerfile: docker/php.cli.dockerfile
-    restart: unless-stopped
     working_dir: /var/www/html
     volumes:
       - .:/var/www/html
@@ -79,7 +76,6 @@ services:
     build:
       context: .
       dockerfile: docker/php.cli.dockerfile
-    restart: unless-stopped
     working_dir: /var/www/html
     volumes:
       - .:/var/www/html
@@ -99,7 +95,6 @@ services:
   # База данных. Данные в именованном томе — переживают пересоздание контейнеров.
   db:
     image: mariadb:11.4
-    restart: unless-stopped
     environment:
       MARIADB_DATABASE: ${DB_DATABASE:-wpoker}
       MARIADB_USER: ${DB_USERNAME:-wpoker}
