@@ -3,10 +3,10 @@
 		<div v-if="room.isOwner" class="btn-toolbar col-12 d-flex justify-content-between align-items-center mb-2">
 			<div class="btn-group me-3" role="group">
 				<div class="btn-group" role="group">
-					<button class="btn btn-primary btn-sm dropdown-toggle" type="button" id="dropdownMenu2" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">{{ (room.cardset && room.cardset.name) || $t('home.default_set') }}</button>
+					<button class="btn btn-primary btn-sm dropdown-toggle" type="button" id="dropdownMenu2" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">{{ $cardset((room.cardset && room.cardset.name) || 'Default') }}</button>
 					<div class="dropdown-menu">
 						<button v-for="(cardset, index) in cardsets" :key="index" @click="setCardSet(index)" class="dropdown-item btn-sm" type="button">
-							{{ index }}
+							{{ $cardset(index) }}
 						</button>
 					</div>
 				</div>
@@ -329,7 +329,7 @@
 		top: 50%;
 		left: 50%;
 		z-index: 10;
-		font-size: 3.3rem;
+		font-size: 3.7rem;
 		transform: translate(-50%, -50%);
 	}
 

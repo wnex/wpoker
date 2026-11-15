@@ -22,7 +22,7 @@
 							<h6 class="my-0">{{room.name}}</h6>
 						</router-link>
 						<small class="text-muted">
-							{{ $t('home.set') }} {{ room.cardset ? room.cardset.name : $t('home.default_set') }} &bull;
+							{{ $t('home.set') }} {{ $cardset(room.cardset ? room.cardset.name : 'Default') }} &bull;
 							{{ $t('home.updated_at') }} <timer :created="room.updated_at"></timer></small>
 					</span>
 					<span>

@@ -119,6 +119,15 @@ return [
         'new'         => 'New',
     ],
 
+    'cardsets' => [
+        'default'      => 'Default',
+        'alternative'  => 'Alternative',
+        'fibonacci'    => 'Fibonacci Sequence',
+        'numerical'    => 'Numerical Sequence',
+        'yes_no'       => 'Yes/No',
+        'custom'       => 'Custom',
+    ],
+
     'news' => [
         'title'      => 'News',
         'created_at' => 'Created at',

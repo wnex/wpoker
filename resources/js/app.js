@@ -37,6 +37,23 @@ Vue.prototype.$locale = function () {
 	return window.locale || 'en';
 };
 
+/*
+ * Названия наборов карт хранятся в базе как есть ("Default", "Fibonacci Sequence"…),
+ * поэтому переводим только то, что показываем, а не сами данные.
+ */
+const CARD_SET_KEYS = {
+	'Default': 'cardsets.default',
+	'Alternative': 'cardsets.alternative',
+	'Fibonacci Sequence': 'cardsets.fibonacci',
+	'Numerical Sequence': 'cardsets.numerical',
+	'Yes/No': 'cardsets.yes_no',
+	'Custom': 'cardsets.custom',
+};
+
+Vue.prototype.$cardset = function (name) {
+	return this.$t(CARD_SET_KEYS[name] || name);
+};
+
 const app = new Vue({
 	render: (h) => h(App),
 	router: Routes,
