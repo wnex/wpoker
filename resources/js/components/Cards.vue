@@ -1,5 +1,5 @@
 <template>
-	<div class="row mb-0 pt-0" :class="{'approve': approve}">
+	<div class="row mb-0 pt-0 g-2 g-md-4" :class="{'approve': approve}">
 		<div v-if="room.isOwner" class="btn-toolbar col-12 d-flex justify-content-between align-items-center mb-2">
 			<div class="btn-group me-3" role="group">
 				<div class="btn-group" role="group">
@@ -26,7 +26,7 @@
 		<div
 			v-for="(card, index) in cards"
 			:key="card.view"
-			class="poker-card mb-3 d-flex col-3 col-md-2 justify-content-between"
+			class="poker-card mb-2 mb-md-3 d-flex col-3 col-md-2 justify-content-between"
 		>
 			<div class="flip-container" :class="{'hover': canVote || (approve && isApprove(card.view)) || editing}">
 				<div class="flipper">
@@ -331,6 +331,19 @@
 		z-index: 10;
 		font-size: 3.3rem;
 		transform: translate(-50%, -50%);
+	}
+
+	/* на телефоне карточка узкая — цифра 3.3rem не влезает */
+	@media (max-width: 576px) {
+		.poker-card-front div.view {
+			font-size: 1.5rem;
+		}
+		.poker-card-front {
+			outline-offset: -3px;
+		}
+		.editable input {
+			width: 100%;
+		}
 	}
 
 	/* entire container, keeps perspective */
