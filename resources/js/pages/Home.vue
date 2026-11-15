@@ -151,7 +151,9 @@
 			},
 
 			async captchaVerify(action) {
-				const recaptcha = await recaptchaLoad('6LeVSDIfAAAAABxjfI8yEzoalSQ5iNa1TTobtx8j');
+				// ключ приходит из .env (RECAPTCHA_V3_SITE_KEY) через app.blade.php,
+				// чтобы не держать его захардкоженным в бандле
+				const recaptcha = await recaptchaLoad(window.recaptchaSiteKey);
 				const token = await recaptcha.execute('room/create');
 
 				let verify = await this.socket.request('captcha.verify', {

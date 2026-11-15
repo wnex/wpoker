@@ -20,6 +20,7 @@
 		var meta = @json($meta);
 		window.translations = @json(__('ui'));
 		window.locale = @json(app()->getLocale());
+		window.recaptchaSiteKey = @json(config('googlerecaptchav3.site_key'));
 	</script>
 
 	<!-- Styles -->

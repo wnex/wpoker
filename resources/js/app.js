@@ -9,6 +9,10 @@ import App from '@/js/views/App.vue';
 import VueCookies from 'vue-cookies';
 Vue.use(VueCookies);
 
+// момент-время ("a few seconds ago") должно идти на языке интерфейса
+import moment from 'moment/min/moment-with-locales';
+moment.locale(window.locale || 'en');
+
 /*
  * Переводы приходят из resources/lang/<locale>/ui.php через app.blade.php.
  * Использование в шаблонах: {{ $t('tasks.title') }} или {{ $t('users.online', {count: 5}) }}
