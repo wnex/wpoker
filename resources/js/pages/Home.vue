@@ -82,7 +82,7 @@
 
 <script>
 	import Timer from '@/js/components/Timer.vue';
-	import Socket from '@/js/modules/Socket.ts';
+	import { readUsername, saveUsername } from '@/js/modules/Username.js';
 	import TextError from '@/js/components/TextError.vue';
 	import { validate as uuidValidate } from 'uuid';
 	import { load as recaptchaLoad } from 'recaptcha-v3';
@@ -107,7 +107,7 @@
 		}),
 
 		created: function() {
-			this.name = this.$cookies.get('username') ?? '';
+			this.name = readUsername();
 
 			if (localStorage.rooms) {
 				this.rooms = JSON.parse(localStorage.rooms);
@@ -141,12 +141,16 @@
 			},
 
 			saveName() {
-				if (this.name === '') {
+				const name = saveUsername(this.name);
+				if (name === '') {
 					this.changeNameErrorText = this.$t('errors.empty_name');
 					return false;
 				}
 
-				this.$cookies.set('username', this.name, 10000000*60);
+				this.name = name;
+				if (this.socket.isOpen()) {
+					this.socket.send({ action: 'room.user.changeName', room: '', name });
+				}
 				this.changeNameErrorText = null;
 			},
 

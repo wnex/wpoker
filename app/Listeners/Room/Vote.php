@@ -2,6 +2,8 @@
 namespace App\Listeners\Room;
 
 use App\Models\Connections;
+use App\Models\Rooms;
+use App\Enums\StagesOfRoom;
 use App\Listeners\SocketListeners;
 
 class Vote extends SocketListeners
@@ -15,17 +17,19 @@ class Vote extends SocketListeners
 	 */
 	public function handle($data, $client_id)
 	{
-		$connect = Connections::where('id', $client_id)->first();
+		$saved = Rooms::withLockedRoom($data['room'], function (Rooms $room) use ($data, $client_id) {
+			if ($room->voteStage($room->activeTask()->first()) !== StagesOfRoom::vote) return false;
+			$connect = Connections::where('room_id', $room->hash)->where('id', $client_id)->first();
+			if ($connect === null || !$connect->vote['has_vote']) return false;
 
-		// без записи подключения (клиент не прислал user.connect) голосовать не за кого
-		if (is_null($connect)) return;
-
-		$connect->vote = array_merge($connect->vote, [
-			'is_voted' => true,
-			'value' => $data['point'],
-			'view' => $data['view'],
-		]);
-		$connect->save();
+			$connect->vote = array_merge($connect->vote, [
+				'is_voted' => true,
+				'value' => $data['point'],
+				'view' => $data['view'],
+			]);
+			return $connect->save();
+		});
+		if (!$saved) return;
 
 		$this->rooms->sendToRoom($data['room'], [
 			'action' => 'room.vote',

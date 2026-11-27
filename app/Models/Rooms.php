@@ -4,8 +4,10 @@ namespace App\Models;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Model;
 use App\Enums\StagesOfRoom;
+use App\Services\RoundTiming;
 use Orchid\Filters\Filterable;
 use Orchid\Screen\AsSource;
 
@@ -100,7 +102,15 @@ class Rooms extends Model {
 	 * @return bool
 	 */
 	public function haveActiveStage() {
-		return $this->stage === 1 OR $this->stage === 2;
+		return $this->stage === StagesOfRoom::vote || $this->stage === StagesOfRoom::result;
+	}
+
+	/** Serializes room transitions and snapshots across BusinessWorkers. */
+	public static function withLockedRoom(string $hash, callable $callback): mixed {
+		return DB::transaction(function () use ($hash, $callback) {
+			$room = self::where('hash', $hash)->lockForUpdate()->first();
+			return $room === null ? null : $callback($room);
+		});
 	}
 
 	/**
@@ -188,27 +198,63 @@ class Rooms extends Model {
 		return $this->setSetting('anonymous_active', (bool) $this->setting('anonymous', false));
 	}
 
-	/**
-	 * Начать голосование по следующей неоценённой задаче и открыть раунд.
-	 * Используется слушателем VoteStart и удалением активной задачи
-	 * (TasksRepository::delete), чтобы побочные действия не расходились.
-	 *
-	 * @return Tasks|null
-	 */
-	public function startVoteRound() {
+	/** Begin a round under the room row lock. Null means an ad hoc vote. */
+	public function startVoteRound(?Tasks $task = null): ?Tasks {
+		$task ??= $this->getNextTask();
+		if (!$task->exists) $task = null;
+
 		$this->stage = StagesOfRoom::vote;
-		$this->active_task_id = $this->getNextTask()->id;
+		$this->active_task_id = $task?->id;
 		$this->applyAnonymousForRound();
 		$this->save();
 
-		$task = $this->activeTask()->first();
+		$task?->openRound()->save();
+		return $task;
+	}
 
-		if (!is_null($task) AND !is_null($task->id)) {
-			$task->openRound();
-			$task->save();
+	/** Close the active round and clear votes atomically with its stage. */
+	public function resetVoteRound(): void {
+		$task = $this->activeTask()->first();
+		if ($task !== null) {
+			if ($task->lastRound() === null) $task->openRound(false);
+			$task->closeRound()->save();
 		}
 
-		return $task;
+		$this->active_task_id = null;
+		$this->stage = StagesOfRoom::wait;
+		$this->save();
+		Connections::where('room_id', $this->hash)->update([
+			'vote->is_voted' => false,
+			'vote->value' => null,
+			'vote->view' => null,
+		]);
+	}
+
+	/** Reconcile data written before VoteFinish persisted the result stage. */
+	public function voteStage(?Tasks $task): int {
+		if ($this->stage === StagesOfRoom::vote && $task !== null && !$task->roundIsClosed() && $task->roundSummary() !== null) {
+			return StagesOfRoom::result;
+		}
+		return $this->stage;
+	}
+
+	/** @return array{seconds: ?int, partial: bool, running: bool}|null */
+	public function voteClock(?Tasks $task): ?array {
+		if (!$this->haveActiveStage()) return null;
+		if ($task === null) return ['seconds' => null, 'partial' => true, 'running' => false];
+
+		$timing = RoundTiming::measure($task, $this->voteStage($task));
+		return ['seconds' => $timing['total_seconds'], 'partial' => $timing['timing_partial'], 'running' => $timing['running']];
+	}
+
+	/** @return array{stage: int, task: ?Tasks, anonymous: bool, clock: ?array} */
+	public function voteStartedPayload(?Tasks $task): array {
+		return [
+			'stage' => $this->stage,
+			'task' => $task,
+			'anonymous' => $this->roundIsAnonymous(),
+			'clock' => $this->voteClock($task),
+		];
 	}
 
 	/**

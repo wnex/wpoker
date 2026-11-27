@@ -13,9 +13,11 @@ class UserConnect extends SocketListeners
 	 * @return void
 	 */
 	public function handle($data, $client_id) {
-		$connect = new Connections;
+		$connect = Connections::where('id', $client_id)->firstOrNew();
+		if ($connect->exists) return;
+
 		$connect->id = $client_id;
-		$connect->name = $data['name'];
+		$connect->name = Connections::normalizeName($data['name'] ?? null);
 		$connect->uid = $data['uid'];
 		$connect->save();
 

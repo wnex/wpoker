@@ -226,7 +226,7 @@ class Tasks extends Model {
 
 		$last = count($rounds) - 1;
 
-		if (!empty($rounds[$last]['revealed'])) {
+		if (!empty($rounds[$last]['revealed']) || $this->roundIsClosed()) {
 			return false;
 		}
 
@@ -241,6 +241,11 @@ class Tasks extends Model {
 		return true;
 	}
 
+	public function roundIsClosed(): bool {
+		$round = $this->lastRound();
+		return !empty($round['approved']) || !empty($round['cancelled']) || !empty($round['ended']);
+	}
+
 	/**
 	 * Закрыть последний раунд: подтверждением оценки или отменой.
 	 * Уже подтверждённый раунд отменой не перетирается (порядок вызовов
@@ -252,7 +257,7 @@ class Tasks extends Model {
 	public function closeRound($approved = null) {
 		$rounds = $this->roundsList();
 
-		if (count($rounds) === 0) {
+		if ($rounds === [] || $this->roundIsClosed()) {
 			return $this;
 		}
 
@@ -263,8 +268,9 @@ class Tasks extends Model {
 			$rounds[$last]['approved_point'] = isset($approved['point']) ? (string) $approved['point'] : null;
 			$rounds[$last]['approved_view'] = isset($approved['view']) ? (string) $approved['view'] : null;
 			$rounds[$last]['cancelled'] = false;
-		} elseif (empty($rounds[$last]['approved'])) {
+		} else {
 			$rounds[$last]['cancelled'] = true;
+			$rounds[$last]['ended'] = date('c');
 		}
 
 		$this->rounds = $rounds;

@@ -2,6 +2,7 @@
 namespace App\Repositories;
 
 use App\Models\Tasks;
+use App\Models\Rooms;
 use App\Repositories\RoomsRepositoryInterface as RoomsRepInt;
 
 class TasksRepository implements TasksRepositoryInterface {
@@ -64,37 +65,34 @@ class TasksRepository implements TasksRepositoryInterface {
 	public function update($params)
 	{
 		$task = $this->first(['id' => $params['id']]);
+		$hash = $task?->room?->hash;
+		if ($hash === null) return null;
 
-		if (is_null($task) OR is_null($task->room)) {
-			return null;
-		}
-
-		if ($task->room->isOwner($params['user'])) {
-			if (isset($params['text'])) $task->text = $params['text'];
-			if (isset($params['story_point'])) $task->story_point = $params['story_point'];
-			if (isset($params['story_point_view'])) $task->story_point_view = $params['story_point_view'];
-			if (isset($params['order'])) {
-				$task->order = $params['order'];
+		$result = Rooms::withLockedRoom($hash, function (Rooms $room) use ($params) {
+			if (!$room->isOwner($params['user'])) return null;
+			$task = $room->tasks()->find($params['id']);
+			if ($task === null) return null;
+			foreach (['text', 'story_point', 'story_point_view', 'order'] as $field) {
+				if (isset($params[$field])) $task->{$field} = $params[$field];
 			}
 			$task->save();
 
-			$this->rooms->sendToRoom($task->room->hash, [
-				'action' => 'room.task.update',
-				'task' => $task,
-			]);
-
-			// Если голосование уже начато, задача могла поменятся
-			if ($task->room->haveActiveStage()) {
-				$this->rooms->sendToRoom($task->room->hash, [
-					'action' => 'room.vote.start',
-					'stage' => $task->room->stage,
-					'task' => $task->room->activeTask()->first(),
-					'anonymous' => $task->room->roundIsAnonymous(),
-				]);
+			$reset = $room->haveActiveStage() && $room->active_task_id === $task->id && $task->story_point !== null;
+			$start = null;
+			if ($reset) {
+				$room->resetVoteRound();
+				$next = $room->getNextTask();
+				if ($next->exists) $start = $room->voteStartedPayload($room->startVoteRound($next));
 			}
+			return [$task, $reset, $start];
+		});
+		if ($result === null) return null;
 
-			return $task;
-		}
+		[$task, $reset, $start] = $result;
+		$this->rooms->sendToRoom($hash, ['action' => 'room.task.update', 'task' => $task]);
+		if ($reset) $this->rooms->sendToRoom($hash, ['action' => 'room.vote.reset']);
+		if ($start !== null) $this->rooms->sendToRoom($hash, ['action' => 'room.vote.start', ...$start]);
+		return $task;
 	}
 
 	/**
@@ -123,41 +121,30 @@ class TasksRepository implements TasksRepositoryInterface {
 	public function delete($params)
 	{
 		$task = $this->first(['id' => $params['id']]);
+		$hash = $task?->room?->hash;
+		if ($hash === null) return false;
 
-		if (is_null($task) OR is_null($task->room)) {
-			return false;
-		}
+		$result = Rooms::withLockedRoom($hash, function (Rooms $room) use ($params) {
+			if (!$room->isOwner($params['owner'])) return null;
+			$task = $room->tasks()->find($params['id']);
+			if ($task === null || !$task->delete()) return null;
 
-		if ($task->room->isOwner($params['owner'])) {
-			$room = $task->room;
-			$deleted = $this->tasks->query()->where('id', $params['id'])->delete();
-
-			if ($deleted) {
-				$this->rooms->sendToRoom($task->room->hash, [
-					'action' => 'room.task.remove',
-					'id' => $task->id,
-				]);
-
-				if ($room->stage === \App\Enums\StagesOfRoom::vote AND $room->active_task_id !== $room->getNextTask()->id) {
-					// активная задача удалена: стартуем голосование по следующей
-					// и открываем её раунд (та же логика, что в VoteStart)
-					$next = $room->startVoteRound();
-
-					$this->rooms->sendToRoom($room->hash, [
-						'action' => 'room.vote.reset',
-					]);
-
-					$this->rooms->sendToRoom($room->hash, [
-						'action' => 'room.vote.start',
-						'stage' => $room->stage,
-						'task' => $next,
-						'anonymous' => $room->roundIsAnonymous(),
-					]);
-				}
+			$reset = $room->haveActiveStage() && $room->active_task_id === $task->id;
+			$start = null;
+			if ($reset) {
+				$room->resetVoteRound();
+				$next = $room->getNextTask();
+				if ($next->exists) $start = $room->voteStartedPayload($room->startVoteRound($next));
 			}
+			return [$task->id, $reset, $start];
+		});
+		if ($result === null) return false;
 
-			return $deleted;
-		}
+		[$id, $reset, $start] = $result;
+		$this->rooms->sendToRoom($hash, ['action' => 'room.task.remove', 'id' => $id]);
+		if ($reset) $this->rooms->sendToRoom($hash, ['action' => 'room.vote.reset']);
+		if ($start !== null) $this->rooms->sendToRoom($hash, ['action' => 'room.vote.start', ...$start]);
+		return true;
 	}
 
 	/**

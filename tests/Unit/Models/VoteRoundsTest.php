@@ -143,4 +143,21 @@ class VoteRoundsTest extends TestCase
 		$this->assertTrue($task->roundsList() === []);
 		$this->assertTrue($task->roundSummary() === null);
 	}
+	public function testTerminalRoundsCannotBeClosedOrRevealedAgain(): void
+	{
+		$task = new Tasks;
+		$task->openRound()->closeRound();
+		$cancelled = $task->lastRound();
+		$this->assertNotEmpty($cancelled['ended'] ?? null);
+		$this->assertFalse($task->revealRound(['5' => 1], 1));
+		$task->closeRound(['point' => '5', 'view' => '5']);
+		$this->assertSame($cancelled, $task->lastRound());
+
+		$task->openRound();
+		$task->revealRound(['5' => 2], 2);
+		$task->closeRound(['point' => '5', 'view' => '5']);
+		$approved = $task->lastRound();
+		$task->closeRound(['point' => '8', 'view' => '8']);
+		$this->assertSame($approved, $task->lastRound());
+	}
 }

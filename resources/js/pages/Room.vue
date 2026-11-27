@@ -23,7 +23,7 @@
 					<span v-if="room.name !== '' && room.isOwner" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2" role="button" data-bs-toggle="modal" data-bs-target="#settingsModal" :title="$t('settings.room')">
 						<i class="fa fa-fw fa-cog" aria-hidden="true"></i>
 					</span>
-					<span v-show="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"><stopwatch ref="stopwatch"></stopwatch></span>
+					<span v-show="room.name !== ''" class="badge bg-secondary-subtle text-secondary-emphasis fs-6 px-3 py-2"><stopwatch :clock="clock"></stopwatch></span>
 				</div>
 
 
@@ -51,7 +51,7 @@
 			<cards ref="cards" :socket="socket" :canVote="canVote" :room="room" :users="users" :summary="summary"></cards>
 
 			<transition name="fade">
-				<div v-if="room.isOwner" class="d-flex gap-2 mb-3">
+				<div v-if="room.isOwner" class="d-flex flex-wrap gap-2 mb-3">
 					<button v-if="stage === 0" class="btn btn-primary" @click="startVote">{{ $t('room.start_vote') }}</button>
 					<button v-if="stage === 1 || stage === 2" class="btn btn-primary" @click="resetVote">{{ $t('room.reset') }}</button>
 					<button v-if="canSkipButton" class="btn btn-primary" @click="skipVote">{{ $t('room.skip') }}</button>
@@ -76,13 +76,13 @@
 				</div>
 			</transition>
 
-			<task-list ref="tasksList" :socket="socket" :room="room" @approve="onApprove"></task-list>
+			<task-list ref="tasksList" :socket="socket" :room="room"></task-list>
 
 			<transition name="fade">
 				<div v-if="allRated && statsTotals" class="alert alert-success mt-3">
 					<h5 class="mb-2">{{ $t('summary.all_rated', { count: statsTotals.tasks }) }}</h5>
 					<ul class="list-inline mb-2 small">
-						<li class="list-inline-item me-3">{{ $t('summary.total_time') }}: <strong>{{ humanTime(statsTotals.total_seconds) }}</strong></li>
+						<li class="list-inline-item me-3">{{ $t('summary.total_time') }}: <strong :title="statsTotals.incomplete_timing ? $t('stats.clock_partial') : null">{{ humanTime(statsTotals.total_seconds, statsTotals.incomplete_timing > 0) }}</strong></li>
 						<li class="list-inline-item me-3">{{ $t('summary.unanimous') }}: <strong>{{ statsTotals.unanimous_percent === null ? '—' : statsTotals.unanimous_percent + '%' }}</strong></li>
 						<li class="list-inline-item">{{ $t('summary.revoted') }}: <strong>{{ statsTotals.revoted }}</strong></li>
 					</ul>
@@ -106,6 +106,7 @@
 	import RoomSettings from '@/js/components/RoomSettings.vue';
 	import VueMarkdown from 'vue-markdown';
 	import QrcodeVue from 'qrcode.vue'
+	import { readUsername } from '@/js/modules/Username.js';
 
 	export default {
 		props: ['socket', 'hash'],
@@ -123,7 +124,6 @@
 		},
 
 		data: () => ({
-			name: '',
 			room: {
 				id: null,
 				name: '',
@@ -141,7 +141,10 @@
 			average: null,
 			summary: null,
 			stats: null,
-			canVote: false,
+			statsRequest: 0,
+			hasVote: false,
+			roomReady: false,
+			clock: null,
 			soundStart: null,
 			soundFinal: null,
 			enterCountWrongPassword: 0,
@@ -150,9 +153,6 @@
 		created() {
 			this.room.hash = this.hash;
 
-			this.name = this.$cookies.get('username') ?? '';
-
-			this.socket.onOpen(this.enterRoom);
 
 			this.soundStart = new Audio('../sounds/all-eyes-on-me.mp3');
 			this.soundStart.volume = 0.1;
@@ -162,11 +162,12 @@
 
 		destroyed() {
 			this.socket.offOpen(this.enterRoom);
+			this.socket.offClose(this.onSocketClosed);
 			this.socket.offGroup('room');
 		},
 
 		beforeRouteUpdate(to, from, next) {
-			this.enterRoom();
+			this.leaveRoom();
 			next();
 		},
 
@@ -179,6 +180,7 @@
 			this.socket.group('room');
 
 			this.socket.listener('room.entered.user', (data) => {
+				if (this.users.some((user) => user.id === data.id)) return;
 				this.users.push({
 					id: data.id,
 					name: data.name,
@@ -211,27 +213,18 @@
 				this.hasVote = data.hasVote;
 				this.stage = data.stage;
 
-				this.$refs.stopwatch.clearAll();
-				this.$refs.stopwatch.startTimer(Date.now() - data.time*1000);
-
+				this.clock = data.clock || null;
+				this.roomReady = true;
 				this.$root.setTitle(this.room.name);
 				this.setUsers(data.users);
 				this.saveVisitHistory();
-
-				// раскрытый раунд восстанавливается и после перезагрузки страницы
 				this.applySummary(data.summary);
-
-				if (data.revealed) {
-					this.canVote = false;
-					this.stage = 2;
-
-					if (this.room.isOwner) {
-						this.$nextTick(() => {
-							this.$refs.cards.startApprove();
-						});
-					}
+				this.average = this.summary?.average ?? (this.stage === 2 && !this.room.anonymous ? this.getAverage() : null);
+				if (this.stage === 2 && this.room.isOwner) {
+					this.$refs.cards.startApprove();
+				} else {
+					this.$refs.cards.stopApprove();
 				}
-
 				this.loadStats();
 			});
 
@@ -266,9 +259,6 @@
 					}
 				}
 
-				if (data.id === this.room.clientId) {
-					this.name = data.name;
-				}
 			});
 
 			this.socket.listener('room.user.changeHasVote', (data) => {
@@ -281,38 +271,11 @@
 
 				if (data.id === this.room.clientId) {
 					this.hasVote = data.hasVote;
-					this.changedStage();
 				}
 			});
 
-			this.socket.listener('room.vote.start', (data) => {
-				this.stage = data.stage;
-				this.room.task = data.task;
-				this.room.anonymous = data.anonymous === true;
-				this.applySummary(null);
-
-				this.soundStart.pause();
-				this.soundStart.currentTime = 0;
-				this.soundStart.play();
-			});
-
-			this.socket.listener('room.vote.revote', (data) => {
-				this.stage = data.stage;
-				this.room.task = data.task;
-				this.room.anonymous = data.anonymous === true;
-
-				this.average = null;
-				this.applySummary(null);
-				for (var i = 0; i < this.users.length; i++) {
-					this.$set(this.users[i], 'vote', undefined);
-					this.$set(this.users[i], 'voteView', undefined);
-					this.$set(this.users[i], 'isVoted', false);
-				}
-
-				this.soundStart.pause();
-				this.soundStart.currentTime = 0;
-				this.soundStart.play();
-			});
+			this.socket.listener('room.vote.start', this.applyVoteStart);
+			this.socket.listener('room.vote.revote', this.applyVoteStart);
 
 			this.socket.listener('room.vote', (data) => {
 				for (var i = 0; i < this.users.length; i++) {
@@ -342,38 +305,40 @@
 				if (this.stage !== 2) {
 					this.soundFinal.pause();
 					this.soundFinal.currentTime = 0;
-					this.soundFinal.play();
+					this.soundFinal.play()?.catch(() => {});
 				}
 
-				this.canVote = false;
 				this.stage = 2;
+				this.clock = data.clock || null;
 
 				if (data.anonymous !== undefined) {
 					this.room.anonymous = data.anonymous === true;
 				}
 
-				this.setUsers(data.users);
+				// A reveal updates votes, not membership or names (which have their own events).
+				const votes = new Map(data.users.map((user) => [user.id, user]));
+				this.users.forEach((user) => {
+					const vote = votes.get(user.id);
+					if (vote) this.$set(user, 'isVoted', vote.isVoted);
+					this.$set(user, 'vote', this.room.anonymous ? undefined : vote?.vote);
+					this.$set(user, 'voteView', this.room.anonymous ? undefined : vote?.voteView);
+				});
 				this.applySummary(data.summary);
 
 				// агрегат есть всегда; пересчёт на клиенте — запасной путь
-				this.average = this.summary ? this.summary.average : this.getAverage();
+				this.average = this.summary?.average ?? (this.room.anonymous ? null : this.getAverage());
 
 				if (this.room.isOwner) {
 					this.$refs.cards.startApprove();
 				}
 			});
 
-			this.socket.listener('room.vote.reset', (data) => {
+			this.socket.listener('room.vote.reset', () => {
+				this.clearVotes();
 				this.stage = 0;
-				this.average = null;
-				this.applySummary(null);
-				for (var i = 0; i < this.users.length; i++) {
-					this.$set(this.users[i], 'vote', undefined);
-					this.$set(this.users[i], 'voteView', undefined);
-					this.$set(this.users[i], 'isVoted', false);
-				}
 				this.room.task = null;
-				this.$refs.stopwatch.clearAll();
+				this.clock = null;
+				this.loadStats();
 			});
 
 			this.socket.listener('room.wait.password', (data) => {
@@ -393,7 +358,7 @@
 					this.socket.send({
 						'action': 'room.enter',
 						'room': this.hash,
-						'name': this.name,
+						'name': readUsername(),
 						'uid': this.$root.getUser(),
 						'password': password,
 					});
@@ -420,12 +385,41 @@
 				this.loadStats();
 			});
 
+			this.socket.listener('room.task.update', ({task}) => {
+				if (this.room.task?.id === task.id) this.room.task = task;
+				this.loadStats();
+			});
 			this.socket.endGroup();
+			this.socket.onClose(this.onSocketClosed);
+			this.socket.onOpen(this.enterRoom);
 		},
 
 		methods: {
-			onApprove() {
-				this.$refs.stopwatch.stopTimer();
+			onSocketClosed() {
+				this.roomReady = false;
+				this.clock = null;
+			},
+
+			clearVotes() {
+				this.applySummary(null);
+				this.average = null;
+				this.$refs.cards.stopApprove();
+				this.users.forEach((user) => {
+					this.$set(user, 'vote', undefined);
+					this.$set(user, 'voteView', undefined);
+					this.$set(user, 'isVoted', false);
+				});
+			},
+
+			applyVoteStart(data) {
+				this.clearVotes();
+				this.stage = data.stage;
+				this.room.task = data.task;
+				this.room.anonymous = data.anonymous === true;
+				this.clock = data.clock || null;
+				this.soundStart.pause();
+				this.soundStart.currentTime = 0;
+				this.soundStart.play()?.catch(() => {});
 			},
 
 			// агрегат раскрытого раунда (и в анонимном режиме, и в обычном)
@@ -434,15 +428,17 @@
 			},
 
 			loadStats() {
+				if (!this.roomReady || !this.socket.isOpen()) return;
+				const request = ++this.statsRequest;
 				this.socket.request('stats.get', {
 					room: this.hash,
 				})
 					.then((result) => {
-						this.stats = result.data;
+						if (request === this.statsRequest) this.stats = result.data;
 					});
 			},
 
-			humanTime(seconds) {
+			humanTime(seconds, partial = false) {
 				if (seconds === null || seconds === undefined) {
 					return '—';
 				}
@@ -451,23 +447,25 @@
 					rest = seconds % 60;
 
 				if (minutes === 0) {
-					return rest + ' ' + this.$t('stats.seconds');
+					return (partial ? '≥ ' : '') + rest + ' ' + this.$t('stats.seconds');
 				}
 
-				return minutes + ' ' + this.$t('stats.minutes') + (rest > 0 ? ' ' + rest + ' ' + this.$t('stats.seconds') : '');
+				return (partial ? '≥ ' : '') + minutes + ' ' + this.$t('stats.minutes') + (rest > 0 ? ' ' + rest + ' ' + this.$t('stats.seconds') : '');
 			},
 
 			enterRoom() {
+				if (!this.socket.isOpen()) return;
 				this.socket.send({
 					'action': 'room.enter',
 					'room': this.hash,
-					'name': this.name,
+					'name': readUsername(),
 					'uid': this.$root.getUser(),
 					'password': '',
 				});
 			},
 
 			leaveRoom() {
+				if (!this.socket.isOpen()) return;
 				this.socket.send({
 					'action': 'room.leave',
 					'room': this.hash,
@@ -475,6 +473,7 @@
 			},
 
 			startVote() {
+				if (!this.roomReady || !this.socket.isOpen()) return;
 				this.socket.send({
 					'action': 'room.vote.start',
 					'room': this.hash,
@@ -482,15 +481,15 @@
 			},
 
 			resetVote() {
+				if (!this.roomReady || !this.socket.isOpen()) return;
 				this.socket.send({
 					'action': 'room.vote.reset',
 					'room': this.hash,
 				});
-
-				this.$refs.cards.stopApprove();
 			},
 
 			skipVote() {
+				if (!this.roomReady || !this.socket.isOpen()) return;
 				if (confirm(this.$t('confirm.skip_task'))) {
 					this.socket.send({
 						'action': 'room.task.approve',
@@ -498,18 +497,15 @@
 						'point': 0,
 						'view': 'skipped',
 					});
-
-					this.$refs.cards.stopApprove();
 				}
 			},
 
 			revote() {
+				if (!this.roomReady || !this.socket.isOpen()) return;
 				this.socket.send({
 					'action': 'room.vote.revote',
 					'room': this.hash,
 				});
-
-				this.$refs.cards.stopApprove();
 			},
 
 			getAverage() {
@@ -542,28 +538,6 @@
 				}
 			},
 
-			changedStage() {
-				switch(this.stage) {
-					case 0:
-						this.canVote = false;
-						this.$refs.stopwatch.stopTimer();
-						break;
-					case 1:
-						if (this.hasVote) {
-							this.canVote = true;
-						} else {
-							this.canVote = false;
-						}
-						if (!this.$refs.stopwatch.isRunning) {
-							this.$refs.stopwatch.startTimer();
-						}
-						break;
-					case 2:
-						this.canVote = false;
-						break;
-				}
-			},
-
 			saveVisitHistory() {
 				let visitHistory = [];
 				if (localStorage.visitHistory) {
@@ -584,6 +558,9 @@
 		},
 
 		computed: {
+			canVote() {
+				return this.roomReady && this.hasVote && this.stage === 1;
+			},
 			// все задачи комнаты получили подтверждённую оценку (комната при этом не завершается)
 			allRated() {
 				if (!this.$refs.tasksList) {
@@ -619,11 +596,6 @@
 			}
 		},
 
-		watch: {
-			stage() {
-				this.changedStage();
-			},
-		},
 	}
 </script>
 

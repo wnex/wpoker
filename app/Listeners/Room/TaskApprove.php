@@ -1,51 +1,48 @@
 <?php
 namespace App\Listeners\Room;
 
-use App\Models\Connections;
+use App\Enums\StagesOfRoom;
 use App\Listeners\SocketListeners;
+use App\Models\Rooms;
 
 class TaskApprove extends SocketListeners
 {
-
 	/**
-	 * Подтверждение оценки
-	 * 
-	 * @param  array{id: string, point: string, view: string}  $data
-	 * @param  string $client_id
-	 * @return void
+	 * @param array{id: string|int, point: string|int|float, view: string} $data
+	 * @param string $client_id
 	 */
-	public function handle($data, $client_id)
+	public function handle($data, $client_id): void
 	{
-		$task = $this->tasks->first(['id' => (int)$data['id']]);
+		$id = (int) $data['id'];
+		$hash = $this->tasks->first(['id' => $id])?->room?->hash;
+		if ($hash === null) return;
 
-		if (is_null($task) OR is_null($task->room)) {
-			return;
-		}
+		$result = Rooms::withLockedRoom($hash, function (Rooms $room) use ($id, $data, $client_id) {
+			if (!$room->haveActiveStage() || !$room->clientIsOwner($client_id)) return null;
 
-		if ($task->room->clientIsOwner($client_id)) {
+			$task = $room->activeTask()->first();
+			if ($task === null || $task->id !== $id || $task->roundIsClosed() || $task->story_point !== null) return null;
+			$skip = (string) $data['point'] === '0' && $data['view'] === 'skipped';
+			if (!$skip && $room->voteStage($task) !== StagesOfRoom::result) return null;
+
+			if ($task->lastRound() === null) $task->openRound(false);
 			$task->story_point = $data['point'];
 			$task->story_point_view = $data['view'];
-			$task->closeRound(['point' => $data['point'], 'view' => $data['view']]);
-			$task->save();
+			$task->closeRound(['point' => $data['point'], 'view' => $data['view']])->save();
 
-			$this->rooms->sendToRoom($task->room->hash, [
-				'action' => 'room.task.approve',
-				'id' => $data['id'],
-				'point' => $data['point'],
-				'view' => $data['view'],
-			]);
+			$events = $this->recordTeamEvents($room, $task, 'approve');
+			$room->resetVoteRound();
+			$next = $room->getNextTask();
+			$start = $next->exists ? $room->voteStartedPayload($room->startVoteRound($next)) : null;
+			return [$events, $start];
+		});
+		if ($result === null) return;
 
-			$this->notifyRoom($task->room->hash, "Approved {$data['view']} story points");
-
-			// Командные события: не более одного на подтверждённую задачу
-			$this->fireTeamEvents($task->room, $task, 'approve');
-
-			$this->event->dispatch('socket.room.vote.reset', [['room' => $task->room->hash], $client_id]);
-
-			if (!is_null($task->room->getNextTask()->id)) {
-				$this->event->dispatch('socket.room.vote.start', [['room' => $task->room->hash], $client_id]);
-			}
-		}
+		[$events, $start] = $result;
+		$this->rooms->sendToRoom($hash, ['action' => 'room.task.approve', 'id' => $id, 'point' => $data['point'], 'view' => $data['view']]);
+		$this->notifyRoom($hash, "Approved {$data['view']} story points");
+		$this->sendTeamEvents($hash, $events);
+		$this->rooms->sendToRoom($hash, ['action' => 'room.vote.reset']);
+		if ($start !== null) $this->rooms->sendToRoom($hash, ['action' => 'room.vote.start', ...$start]);
 	}
-
 }

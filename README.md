@@ -76,9 +76,18 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```bash
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# шлюз читает карту событий и маршрутов ОДИН раз при старте, поэтому его
+# надо перезапускать ПОСЛЕ того, как app соберёт кеши
+docker compose -f docker-compose.yml -f docker-compose.prod.yml restart socket
 ```
 
-`optimize` выполняется в entrypoint, поэтому кеши пересобираются сами.
+`optimize` выполняется в entrypoint контейнера `app`, поэтому кеши пересобираются
+сами. Но `socket` — долгоживущий процесс: он загружает `bootstrap/cache/events.php`
+и `routes-v7.php` в момент старта. Если `up -d` поднимает оба контейнера сразу,
+шлюз успевает прочитать кеш до того, как `app` его перезапишет, и продолжает
+работать со старой картой событий — новое socket-событие молча перестаёт
+срабатывать (клиент шлёт запрос, сервер не отвечает, в логах пусто).
+Перезапуск `socket` после `app` это лечит; порядок команд выше — обязателен.
 
 ## Запуск без Docker (LXC / VPS)
 

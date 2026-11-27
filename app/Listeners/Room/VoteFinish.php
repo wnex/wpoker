@@ -1,6 +1,7 @@
 <?php
 namespace App\Listeners\Room;
 
+use App\Enums\StagesOfRoom;
 use App\Models\Rooms;
 use App\Models\Connections;
 use App\Listeners\SocketListeners;
@@ -15,7 +16,46 @@ class VoteFinish extends SocketListeners
 	 */
 	public function handle($room_id)
 	{
-		$connects = Connections::where('room_id', $room_id)->where('vote->has_vote', true)->get();
+		$result = Rooms::withLockedRoom($room_id, function (Rooms $room) {
+			if ($room->stage !== StagesOfRoom::vote) return null;
+			$task = $room->activeTask()->first();
+			if ($room->voteStage($task) === StagesOfRoom::result) {
+				// Older workers persisted the snapshot but not the result stage.
+				$room->stage = StagesOfRoom::result;
+				$room->save();
+				return null;
+			}
+
+			$votes = $this->votes($room);
+			if ($votes === null) return null;
+
+			if ($task !== null) {
+				if ($task->lastRound() === null) $task->openRound(false);
+				if (!$task->revealRound($votes['counts'], $votes['voters'], $votes['average'], $votes['points'])) return null;
+				$task->save();
+			}
+			$room->stage = StagesOfRoom::result;
+			$room->save();
+			unset($votes['points']);
+			return [[
+				'action' => 'room.vote.final',
+				'users' => $room->getRoomUsers(!$room->roundIsAnonymous()),
+				'summary' => $votes,
+				'anonymous' => $room->roundIsAnonymous(),
+				'clock' => $room->voteClock($task),
+			], $task === null ? [] : $this->recordTeamEvents($room, $task, 'reveal')];
+		});
+		if ($result === null) return;
+
+		[$payload, $events] = $result;
+		$this->rooms->sendToRoom($room_id, $payload);
+		$this->sendTeamEvents($room_id, $events);
+	}
+
+	/** @return array{counts: array, points: array, voters: int, average: ?float, distinct: int}|null */
+	private function votes(Rooms $room): ?array
+	{
+		$connects = Connections::where('room_id', $room->hash)->where('vote->has_vote', true)->get();
 
 		$counts = [];
 		$points = [];
@@ -45,48 +85,15 @@ class VoteFinish extends SocketListeners
 
 		// Проголосовали не все (или голосующих нет) — раскрывать нечего
 		if ($voters === 0 OR !$all_voted) {
-			return;
+			return null;
 		}
 
-		$room = Rooms::where('hash', $room_id)->first();
-
-		if (is_null($room)) {
-			return;
-		}
-
-		$task = $room->activeTask()->first();
-		$fresh = false;
-
-		if (!is_null($task) AND !is_null($task->id)) {
-			// раунд мог не открыться (комната, начатая до появления раундов, или
-			// активная задача, поставленная старым путём) — тогда раскрывать некуда
-			// записывать, и клиент остаётся без агрегата: распределения, среднего
-			// и подсветки карт для подтверждения. Восстанавливаем раунд на месте.
-			if (count($task->roundsList()) === 0) {
-				$task->openRound(false);
-			}
-
-			$average = $numeric > 0 ? round($sum / $numeric, 2) : null;
-			$fresh = $task->revealRound($counts, $voters, $average, $points);
-
-			if ($fresh) {
-				$task->save();
-			}
-		}
-
-		$anonymous = $room->roundIsAnonymous();
-
-		$this->rooms->sendToRoom($room_id, [
-			'action' => 'room.vote.final',
-			'users' => $room->getRoomUsers(!$anonymous),
-			'summary' => (is_null($task) OR is_null($task->id)) ? null : $task->roundSummary(),
-			'anonymous' => $anonymous,
-		]);
-
-		// События уровня раскрытия показываются один раз — в момент фиксации снимка
-		if ($fresh) {
-			$this->fireTeamEvents($room, $task, 'reveal');
-		}
+		return [
+			'counts' => $counts,
+			'points' => $points,
+			'voters' => $voters,
+			'average' => $numeric > 0 ? round($sum / $numeric, 2) : null,
+			'distinct' => count($counts),
+		];
 	}
-
 }

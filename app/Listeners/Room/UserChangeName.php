@@ -3,7 +3,6 @@ namespace App\Listeners\Room;
 
 use App\Models\Connections;
 use App\Listeners\SocketListeners;
-use App\Repositories\ClientsRepository;
 
 class UserChangeName extends SocketListeners
 {
@@ -16,13 +15,21 @@ class UserChangeName extends SocketListeners
 	 */
 	public function handle($data, $client_id)
 	{
-		Connections::where('id', $client_id)->update(['name' => $data['name']]);
+		$name = Connections::normalizeName($data['name'] ?? null);
+		if ($name === '') return;
 
-		$this->rooms->sendToRoom($data['room'], [
-			'action' => 'room.user.changeName',
-			'id' => $client_id,
-			'name' => $data['name'],
-		]);
+		$connect = Connections::where('id', $client_id)->first();
+		if ($connect === null) return;
+
+		$connect->name = $name;
+		$connect->save();
+		if ($connect->room_id !== '') {
+			$this->rooms->sendToRoom($connect->room_id, [
+				'action' => 'room.user.changeName',
+				'id' => $client_id,
+				'name' => $name,
+			]);
+		}
 	}
 
 }

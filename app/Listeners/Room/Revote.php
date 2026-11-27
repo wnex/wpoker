@@ -1,46 +1,30 @@
 <?php
 namespace App\Listeners\Room;
 
-use App\Models\Connections;
+use App\Enums\StagesOfRoom;
 use App\Listeners\SocketListeners;
+use App\Models\Rooms;
 
 class Revote extends SocketListeners
 {
 	/**
-	 * Переголосование
-	 * 
-	 * @param  array{room: string}  $data
-	 * @param  string $client_id
-	 * @return void
+	 * @param array{room: string} $data
+	 * @param string $client_id
 	 */
-	public function handle($data, $client_id)
+	public function handle($data, $client_id): void
 	{
-		$room = $this->rooms->first(['hash' => $data['room']]);
-		if (is_null($room)) return;
+		$payload = Rooms::withLockedRoom($data['room'], function (Rooms $room) use ($client_id) {
+			if (!$room->clientIsOwner($client_id)) return null;
 
-		// Переголосование инициирует владелец (кнопка есть только у него)
-		if (!$room->clientIsOwner($client_id)) return;
+			$task = $room->activeTask()->first();
+			if ($room->voteStage($task) !== StagesOfRoom::result) return null;
 
-		$task = $room->activeTask()->first();
-
-		if (!is_null($task) AND !is_null($task->id)) {
-			$task->closeRound();
-			$task->openRound();
-			$task->save();
+			$room->resetVoteRound();
+			$task = $room->startVoteRound($task?->refresh());
+			return $room->voteStartedPayload($task);
+		});
+		if ($payload !== null) {
+			$this->rooms->sendToRoom($data['room'], ['action' => 'room.vote.revote', ...$payload]);
 		}
-
-		Connections::where('room_id', $data['room'])->update([
-			'vote->is_voted' => false,
-			'vote->value' => null,
-			'vote->view' => null,
-		]);
-
-		$this->rooms->sendToRoom($data['room'], [
-			'action' => 'room.vote.revote',
-			'stage' => $room->stage,
-			'task' => $task,
-			'anonymous' => $room->roundIsAnonymous(),
-		]);
 	}
-
 }

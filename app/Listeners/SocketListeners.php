@@ -73,26 +73,19 @@ class SocketListeners
 		$this->rooms->sendToRoom($hash, $data);
 	}
 
-	/**
-	 * Командные события, сработавшие для задачи, с защитой от повторов:
-	 * ключ пишется в раунд задачи, клиенту уходит ключ и параметры.
-	 *
-	 * @param  \App\Models\Rooms                  $room
-	 * @param  \App\Models\Tasks                  $task
-	 * @param  string                             $stage  'reveal' | 'approve'
-	 * @return void
-	 */
-	protected function fireTeamEvents($room, $task, $stage)
+	/** Record team event keys while the round is locked; publish after commit. */
+	protected function recordTeamEvents(\App\Models\Rooms $room, \App\Models\Tasks $task, string $stage): array
 	{
 		$events = $this->teamEvents->candidates($room, $room->tasks()->get(), $task, $stage);
+		foreach ($events as $key => $params) $task->markEvent($key);
+		if ($events !== []) $task->save();
+		return $events;
+	}
 
+	protected function sendTeamEvents(string $hash, array $events): void
+	{
 		foreach ($events as $key => $params) {
-			$task->markEvent($key);
-			$task->save();
-
-			$parts = explode(':', $key);
-
-			$this->notifyRoom($room->hash, '', $parts[0], $params);
+			$this->notifyRoom($hash, '', explode(':', $key, 2)[0], $params);
 		}
 	}
 

@@ -14,14 +14,8 @@ use Illuminate\Support\Collection;
  */
 class RoomStats {
 
-	/** @var int — раунд дольше этого считается простоем и не идёт в средние */
-	const IDLE_SECONDS = 1800;
-
 	/** @var int — минимальная выборка для долей и трендов */
 	const INSIGHT_MIN_TASKS = 5;
-
-	/** @var int — минимальная выборка для серий */
-	const INSIGHT_MIN_STREAK = 3;
 
 	/** @var int — сколько последних задач сравниваются с предыдущими */
 	const RECENT_TASKS = 5;
@@ -65,7 +59,6 @@ class RoomStats {
 		$rounds = $task->roundsList();
 		$revealed = null;
 		$approved = null;
-		$firstApproved = null;
 
 		foreach ($rounds as $round) {
 			if (!empty($round['revealed'])) {
@@ -75,9 +68,6 @@ class RoomStats {
 			if (!empty($round['approved'])) {
 				$approved = $round;
 
-				if (is_null($firstApproved)) {
-					$firstApproved = $round;
-				}
 			}
 		}
 
@@ -88,13 +78,9 @@ class RoomStats {
 		$voters = !is_null($main) && isset($main['voters']) ? (int) $main['voters'] : 0;
 		$distinct = count($counts);
 
-		$startedTs = is_null($main) ? null : $this->ts(isset($main['started']) ? $main['started'] : null);
-		$revealedTs = (!is_null($main) && !empty($main['revealed'])) ? $this->ts($main['revealed']) : null;
-		$approvedTs = (!is_null($main) && !empty($main['approved'])) ? $this->ts($main['approved']) : null;
-
-		$voting = (is_null($startedTs) OR is_null($revealedTs)) ? null : max(0, $revealedTs - $startedTs);
-		$discussion = (is_null($revealedTs) OR is_null($approvedTs)) ? null : max(0, $approvedTs - $revealedTs);
-		$total = (is_null($startedTs) OR is_null($approvedTs)) ? null : max(0, $approvedTs - $startedTs);
+		$approvedTs = RoundTiming::timestamp($approved['approved'] ?? null);
+		$timing = RoundTiming::measure($task);
+		unset($timing['running']);
 
 		$series = [];
 		$index = 0;
@@ -125,10 +111,9 @@ class RoomStats {
 			'counts' => $counts,
 			'points' => $points,
 			'round_series' => $series,
-			'voting_seconds' => $voting,
-			'discussion_seconds' => $discussion,
-			'total_seconds' => $total,
-			'idle' => !is_null($total) AND $total > self::IDLE_SECONDS,
+			'revealed_rounds' => count($series),
+			...$timing,
+			'idle' => false, // compatibility: duration alone never implies idle
 			'reactions' => $task->reactionCounts(),
 			'average' => (!is_null($main) && isset($main['average'])) ? $main['average'] : null,
 			'approved_ts' => $approvedTs,
@@ -144,16 +129,13 @@ class RoomStats {
 		$rated = 0;
 		$pointsSum = 0;
 		$numericPoints = false;
-		$votingSum = 0;
-		$discussionSum = 0;
-		$totalSum = 0;
-		$timed = 0;
-		$idle = 0;
+		$votingSum = $discussionSum = $totalSum = null;
+		$completeSum = $timed = $incomplete = 0;
 		$roundsSum = 0;
 		$roundsTasks = 0;
 		$unanimous = 0;
 		$withReveal = 0;
-		$revoted = 0;
+		$revoted = $revoteSample = 0;
 		$distinctSum = 0;
 
 		foreach ($rows as $row) {
@@ -175,8 +157,9 @@ class RoomStats {
 				$roundsTasks++;
 			}
 
-			if ($row['rounds'] > 1) {
-				$revoted++;
+			if ($row['point'] !== null && $row['round_series'] !== []) {
+				$revoteSample++;
+				$revoted += count($row['round_series']) > 1 ? 1 : 0;
 			}
 
 			if ($row['voters'] > 0) {
@@ -188,16 +171,13 @@ class RoomStats {
 				}
 			}
 
-			if (!is_null($row['total_seconds'])) {
-				if ($row['idle']) {
-					$idle++;
-					continue;
-				}
-
+			if ($row['voting_seconds'] !== null) $votingSum = ($votingSum ?? 0) + $row['voting_seconds'];
+			if ($row['discussion_seconds'] !== null) $discussionSum = ($discussionSum ?? 0) + $row['discussion_seconds'];
+			if ($row['total_seconds'] !== null) $totalSum = ($totalSum ?? 0) + $row['total_seconds'];
+			if ($row['timing_partial']) $incomplete++;
+			if ($this->hasCompleteTiming($row)) {
 				$timed++;
-				$votingSum += is_null($row['voting_seconds']) ? 0 : $row['voting_seconds'];
-				$discussionSum += is_null($row['discussion_seconds']) ? 0 : $row['discussion_seconds'];
-				$totalSum += $row['total_seconds'];
+				$completeSum += $row['total_seconds'];
 			}
 		}
 
@@ -209,16 +189,18 @@ class RoomStats {
 			'unrated' => count($rows) - $rated,
 			'points_sum' => $numericPoints ? round($pointsSum, 2) : null,
 			'numeric_points' => $numericPoints,
-			'voting_seconds' => $timed > 0 ? $votingSum : null,
-			'discussion_seconds' => $timed > 0 ? $discussionSum : null,
-			'total_seconds' => $timed > 0 ? $totalSum : null,
-			'avg_task_seconds' => $timed > 0 ? (int) round($totalSum / $timed) : null,
+			'voting_seconds' => $votingSum,
+			'discussion_seconds' => $discussionSum,
+			'total_seconds' => $totalSum,
+			'avg_task_seconds' => $timed > 0 ? (int) round($completeSum / $timed) : null,
 			'timed' => $timed,
-			'idle' => $idle,
+			'idle' => 0,
+			'incomplete_timing' => $incomplete,
 			'avg_rounds' => $roundsTasks > 0 ? round($roundsSum / $roundsTasks, 1) : null,
 			'unanimous' => $unanimous,
 			'unanimous_percent' => $withReveal >= 2 ? (int) round($unanimous / $withReveal * 100) : null,
 			'revoted' => $revoted,
+			'revote_sample' => $revoteSample,
 			'avg_distinct_views' => $withReveal > 0 ? round($distinctSum / $withReveal, 1) : null,
 			'distribution' => $distribution,
 			'top_view' => count($distribution) > 0 ? (string) array_key_first($distribution) : null,
@@ -233,7 +215,7 @@ class RoomStats {
 		$records = [];
 
 		$timed = array_values(array_filter($rows, function(array $row) {
-			return !is_null($row['total_seconds']) AND !$row['idle'] AND $row['voters'] >= 2;
+			return $this->hasCompleteTiming($row) && $row['voters'] >= 2;
 		}));
 
 		if (count($timed) > 0) {
@@ -252,7 +234,7 @@ class RoomStats {
 				$records[] = $disputed;
 			}
 
-			$rounds = $this->record('most_rounds', $rows, 'rounds', 'max', 'count');
+			$rounds = $this->record('most_rounds', $revealed, 'revealed_rounds', 'max', 'count');
 
 			if ($rounds['value'] > 1) {
 				$records[] = $rounds;
@@ -260,7 +242,7 @@ class RoomStats {
 		}
 
 		$discussed = array_values(array_filter($rows, function(array $row) {
-			return !is_null($row['discussion_seconds']) AND !$row['idle'] AND $row['voters'] >= 2;
+			return $this->hasCompleteTiming($row) && $row['discussion_seconds'] !== null && $row['voters'] >= 2;
 		}));
 
 		if (count($discussed) > 0) {
@@ -371,30 +353,20 @@ class RoomStats {
 	 */
 	protected function insights(array $rows, array $totals) {
 		$insights = [];
-		$rated = (int) $totals['rated'];
-
-		// единогласно с первого раунда
-		if ($rated >= self::INSIGHT_MIN_TASKS) {
-			$agreed = 0;
-
-			foreach ($rows as $row) {
-				if ($row['rounds'] === 1 AND $row['unanimous']) {
-					$agreed++;
-				}
-			}
-
-			if ($agreed > 0) {
-				$insights[] = ['key' => 'unanimous_first_round', 'params' => ['agreed' => $agreed, 'total' => $rated]];
-			}
+		// Сравниваем только оценённые задачи с командным раскрытием.
+		$team = array_filter($rows, fn ($row) => $row['point'] !== null && $row['voters'] >= 2);
+		$agreed = count(array_filter($team, fn ($row) => $row['revealed_rounds'] === 1 && $row['unanimous']));
+		if (count($team) >= self::INSIGHT_MIN_TASKS && $agreed >= 2) {
+			$insights[] = ['key' => 'unanimous_first_round', 'params' => ['agreed' => $agreed, 'total' => count($team)]];
 		}
 
 		// динамика времени последних задач
 		$timed = array_values(array_filter($rows, function(array $row) {
-			return !is_null($row['total_seconds']) AND !$row['idle'] AND !is_null($row['approved_ts']);
+			return $this->hasCompleteTiming($row) && $row['approved_ts'] !== null && $row['voters'] >= 2;
 		}));
 
 		usort($timed, function(array $a, array $b) {
-			return $a['approved_ts'] <=> $b['approved_ts'];
+			return [$a['approved_ts'], $a['id']] <=> [$b['approved_ts'], $b['id']];
 		});
 
 		if (count($timed) >= self::RECENT_TASKS * 2) {
@@ -406,7 +378,7 @@ class RoomStats {
 			if ($previousAvg > 0 AND $recentAvg > 0) {
 				$change = (int) round(($recentAvg - $previousAvg) / $previousAvg * 100);
 
-				if (abs($change) >= 20) {
+				if (abs($change) >= 20 && abs($recentAvg - $previousAvg) >= 15) {
 					$insights[] = [
 						'key' => $change < 0 ? 'recent_faster' : 'recent_slower',
 						'params' => ['percent' => abs($change)],
@@ -415,33 +387,14 @@ class RoomStats {
 			}
 		}
 
-		// самая спорная задача
-		$disputed = null;
-
-		foreach ($rows as $row) {
-			if ($row['voters'] >= 2 AND $row['distinct'] >= 3) {
-				$disputed = $this->better($disputed, $row['distinct'], $row['id'], $row);
-			}
-		}
-
-		if (!is_null($disputed)) {
-			$insights[] = ['key' => 'most_disputed_task', 'params' => ['text' => $disputed['row']['text']]];
-		}
-
-		// доля задач с повторным голосованием
-		if ($rated >= self::INSIGHT_MIN_TASKS AND (int) $totals['revoted'] > 0) {
-			$every = (int) max(2, round($rated / (int) $totals['revoted']));
-
-			if ($every <= $rated) {
-				$insights[] = ['key' => 'revote_share', 'params' => ['every' => $every, 'revoted' => (int) $totals['revoted']]];
-			}
-		}
-
-		// серия единогласных в конце
-		$streak = $this->unanimousStreak($rows);
-
-		if ($streak['count'] >= self::INSIGHT_MIN_STREAK) {
-			$insights[] = ['key' => 'unanimous_streak', 'params' => ['count' => $streak['count']]];
+		$sample = $totals['revote_sample'];
+		$revoted = $totals['revoted'];
+		if ($sample >= self::INSIGHT_MIN_TASKS && $revoted >= 2) {
+			$insights[] = ['key' => 'revote_share', 'params' => [
+				'revoted' => $revoted,
+				'total' => $sample,
+				'percent' => round($revoted / $sample * 100, 1),
+			]];
 		}
 
 		// задачи с отметками риска
@@ -589,22 +542,19 @@ class RoomStats {
 		}));
 
 		usort($approved, function(array $a, array $b) {
-			return $a['approved_ts'] <=> $b['approved_ts'];
+			return [$a['approved_ts'], $a['id']] <=> [$b['approved_ts'], $b['id']];
 		});
 
-		$count = 0;
-		$ids = [];
-
-		foreach (array_reverse($approved) as $row) {
+		$best = $current = [];
+		foreach ($approved as $row) {
 			if (!$row['unanimous']) {
-				break;
+				$current = [];
+				continue;
 			}
-
-			$count++;
-			$ids[] = $row['id'];
+			$current[] = $row['id'];
+			if (count($current) > count($best)) $best = $current;
 		}
-
-		return ['count' => $count, 'ids' => array_reverse($ids)];
+		return ['count' => count($best), 'ids' => $best];
 	}
 
 	/**
@@ -625,18 +575,7 @@ class RoomStats {
 		return (int) round($sum / count($rows));
 	}
 
-	/**
-	 * @param  string|null $value
-	 * @return int|null
-	 */
-	protected function ts($value) {
-		if (empty($value) OR !is_string($value)) {
-			return null;
-		}
-
-		$ts = strtotime($value);
-
-		return $ts === false ? null : $ts;
+	private function hasCompleteTiming(array $row): bool {
+		return $row['point'] !== null && !$row['timing_partial'] && $row['total_seconds'] !== null;
 	}
-
 }

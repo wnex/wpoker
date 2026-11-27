@@ -2,6 +2,7 @@
 namespace App\Listeners\Room;
 
 use App\Models\Connections;
+use App\Models\Rooms;
 use App\Listeners\SocketListeners;
 
 class Leave extends SocketListeners
@@ -15,8 +16,15 @@ class Leave extends SocketListeners
 	 */
 	public function handle($data, $client_id)
 	{
-		Connections::where('room_id', $data['room'])->where('id', $client_id)->update(['room_id' => '']);
-
+		$left = Rooms::withLockedRoom($data['room'], function (Rooms $room) use ($client_id) {
+			return Connections::where('room_id', $room->hash)->where('id', $client_id)->update([
+				'room_id' => '',
+				'vote->is_voted' => false,
+				'vote->value' => null,
+				'vote->view' => null,
+			]);
+		});
+		if (!$left) return;
 		$this->rooms->sendToRoom($data['room'], [
 			'action' => 'room.left.user',
 			'id' => $client_id,

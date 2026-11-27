@@ -19,7 +19,7 @@
 							</div>
 						</div>
 
-						<p v-if="totals.idle > 0" class="text-muted small">{{ $t('stats.idle_note', { count: totals.idle }) }}</p>
+						<p v-if="totals.incomplete_timing > 0" class="text-muted small">{{ $t('stats.partial_note', { count: totals.incomplete_timing }) }}</p>
 
 						<h6 class="mt-3">{{ $t('stats.chart_distribution') }}</h6>
 						<div class="chart-box">
@@ -73,7 +73,7 @@
 						<h6 class="mt-3">{{ $t('stats.insights') }}</h6>
 						<ul class="list-group mb-2">
 							<li v-for="insight in insights" :key="insight.key" class="list-group-item">
-								{{ $t('insights.' + insight.key, insight.params) }}
+								{{ insightText(insight) }}
 							</li>
 							<li v-if="insights.length === 0" class="list-group-item text-muted">{{ $t('stats.no_insights') }}</li>
 						</ul>
@@ -167,7 +167,7 @@
 					return null;
 				}
 
-				return Math.round(seconds / 60 * 10) / 10;
+				return seconds / 60;
 			},
 
 			taskById(id) {
@@ -193,6 +193,18 @@
 				}
 
 				return minutes + ' ' + this.$t('stats.minutes') + (rest > 0 ? ' ' + rest + ' ' + this.$t('stats.seconds') : '');
+			},
+
+			insightText(insight) {
+				const params = { ...insight.params };
+				if (typeof params.percent === 'number') {
+					params.percent = new Intl.NumberFormat(this.$locale(), { maximumFractionDigits: 1 }).format(params.percent);
+				}
+				return this.$t('insights.' + insight.key, params);
+			},
+
+			measuredTime(seconds) {
+				return (seconds != null && this.totals.incomplete_timing > 0 ? '≥ ' : '') + this.humanTime(seconds);
 			},
 
 			recordValue(record) {
@@ -246,10 +258,10 @@
 						{ label: this.$t('stats.tasks'), value: totals.tasks },
 						{ label: this.$t('stats.rated'), value: totals.rated },
 						{ label: this.$t('stats.unrated'), value: totals.unrated },
-						{ label: this.$t('stats.total_time'), value: this.humanTime(totals.total_seconds) },
+						{ label: this.$t('stats.total_time'), value: this.measuredTime(totals.total_seconds) },
 						{ label: this.$t('stats.avg_task_time'), value: this.humanTime(totals.avg_task_seconds) },
-						{ label: this.$t('stats.voting_time'), value: this.humanTime(totals.voting_seconds) },
-						{ label: this.$t('stats.discussion_time'), value: this.humanTime(totals.discussion_seconds) },
+						{ label: this.$t('stats.voting_time'), value: this.measuredTime(totals.voting_seconds) },
+						{ label: this.$t('stats.discussion_time'), value: this.measuredTime(totals.discussion_seconds) },
 						{ label: this.$t('stats.avg_rounds'), value: totals.avg_rounds === null ? '—' : totals.avg_rounds },
 						{ label: this.$t('stats.avg_distinct'), value: totals.avg_distinct_views === null ? '—' : totals.avg_distinct_views },
 						{
@@ -280,24 +292,24 @@
 			},
 
 			timeData() {
-				let rated = this.ratedTasks();
+				const timed = this.tasks.filter((task) => task.rounds > 0 || task.point != null);
 
 				return {
-					labels: rated.map((task) => '#' + task.order),
+					labels: timed.map((task) => '#' + task.order + (task.timing_partial ? '*' : '')),
 					datasets: [
 						{
 							label: this.$t('stats.voting_time'),
 							borderColor: this.colors[0],
 							backgroundColor: this.colors[0],
 							fill: false,
-							data: rated.map((task) => this.minutes(task.voting_seconds)),
+							data: timed.map((task) => this.minutes(task.voting_seconds)),
 						},
 						{
 							label: this.$t('stats.discussion_time'),
 							borderColor: this.colors[3],
 							backgroundColor: this.colors[3],
 							fill: false,
-							data: rated.map((task) => this.minutes(task.discussion_seconds)),
+							data: timed.map((task) => this.minutes(task.discussion_seconds)),
 						},
 					],
 				};
@@ -319,13 +331,13 @@
 			},
 
 			roundsData() {
-				let rated = this.ratedTasks();
+				const attempted = this.tasks.filter((task) => task.rounds > 0);
 
 				return {
-					labels: rated.map((task) => '#' + task.order),
+					labels: attempted.map((task) => '#' + task.order),
 					datasets: [{
 						backgroundColor: this.colors[4],
-						data: rated.map((task) => task.rounds),
+						data: attempted.map((task) => task.rounds),
 					}],
 				};
 			},

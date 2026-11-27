@@ -107,7 +107,7 @@ class RoomStatsTest extends TestCase
 	 * @test
 	 * @return void
 	 */
-	public function IdleRoundIsExcludedFromAveragesTest()
+	public function HourLongTaskIsIncludedInAveragesAndRecordsTest()
 	{
 		$tasks = collect([
 			$this->task(1, '5', '5', [$this->round('2026-11-15T10:00:00+00:00', '2026-11-15T10:05:00+00:00', ['5' => 2], 2, 5, '2026-11-15T10:06:00+00:00', '5', '5')]),
@@ -116,11 +116,11 @@ class RoomStatsTest extends TestCase
 
 		$result = $this->stats->build(new Rooms, $tasks);
 
-		// второй раунд длился час: в средние не идёт, но виден как простой
-		$this->assertTrue($result['totals']['idle'] === 1);
-		$this->assertTrue($result['totals']['timed'] === 1);
-		$this->assertTrue($result['totals']['avg_task_seconds'] === 360);
-		$this->assertTrue($result['tasks'][1]['idle'] === true);
+		$this->assertSame(2, $result['totals']['timed']);
+		$this->assertSame(3960, $result['totals']['total_seconds']);
+		$this->assertSame(1980, $result['totals']['avg_task_seconds']);
+		$this->assertSame(3600, $result['tasks'][1]['total_seconds']);
+		$this->assertSame(3600, array_column($result['records'], 'value', 'key')['slowest']);
 	}
 
 	/**
@@ -264,7 +264,7 @@ class RoomStatsTest extends TestCase
 		}
 
 		$this->assertTrue(in_array('unanimous_first_round', $keys, true));
-		$this->assertTrue(in_array('unanimous_streak', $keys, true));
+		$this->assertNotContains('unanimous_streak', $keys); // already shown as a record
 		$this->assertTrue(count($result['insights']) <= RoomStats::INSIGHTS_LIMIT);
 	}
 
@@ -291,7 +291,7 @@ class RoomStatsTest extends TestCase
 		}
 
 		$this->assertTrue($result['totals']['revoted'] === 1);
-		$this->assertTrue(in_array('revote_share', $keys, true));
+		$this->assertNotContains('revote_share', $keys);
 
 		// задача с двумя раундами: в сравнении участвует средняя раскрытого раунда
 		$this->assertTrue($result['tasks'][0]['average'] === 8);
@@ -371,5 +371,68 @@ class RoomStatsTest extends TestCase
 			'approved_view' => $view,
 			'events' => [],
 		];
+	}
+	public function testMultipleRoundsExcludeGapsAndIncludeCancelledVoting(): void
+	{
+		$cancelled = ['started' => '2026-11-15T09:00:00Z', 'cancelled' => true, 'ended' => '2026-11-15T09:02:00Z'];
+		$first = $this->round('2026-11-15T10:00:00Z', '2026-11-15T10:05:00Z', ['5' => 1, '8' => 1], 2, 6.5, null, null, null);
+		$first['cancelled'] = true;
+		$first['ended'] = '2026-11-15T10:06:00Z';
+		$last = $this->round('2026-11-15T11:00:00Z', '2026-11-15T11:02:00Z', ['8' => 2], 2, 8, '2026-11-15T11:03:00Z', '8', '8');
+		$result = $this->stats->build(new Rooms, collect([$this->task(1, '8', '8', [$cancelled, $first, $last])]));
+		$row = $result['tasks'][0];
+		$this->assertSame(540, $row['voting_seconds']);
+		$this->assertSame(120, $row['discussion_seconds']);
+		$this->assertSame(660, $row['total_seconds']);
+		$this->assertFalse($row['timing_partial']);
+		$this->assertSame(1, $result['totals']['revoted']);
+	}
+
+	public function testPartialHistoryShowsMeasuredDiscussionWithoutInventingVotingTime(): void
+	{
+		$round = $this->round(null, '2026-11-15T10:05:00Z', ['5' => 2], 2, 5, '2026-11-15T10:06:00Z', '5', '5');
+		$legacy = ['started' => '2026-11-15T09:00:00Z', 'cancelled' => true];
+		$result = $this->stats->build(new Rooms, collect([$this->task(1, '5', '5', [$legacy, $round])]));
+		$this->assertNull($result['totals']['voting_seconds']);
+		$this->assertSame(60, $result['totals']['total_seconds']);
+		$this->assertNull($result['totals']['avg_task_seconds']);
+		$this->assertSame(1, $result['totals']['incomplete_timing']);
+		$this->assertTrue($result['tasks'][0]['timing_partial']);
+		$this->assertNotContains('fastest', array_column($result['records'], 'key'));
+		$this->assertNotContains('longest_discussion', array_column($result['records'], 'key'));
+		$this->assertSame(0, $result['totals']['revoted']);
+	}
+
+	public function testRevoteShareUsesOnlyRatedTasksWithRevealedRounds(): void
+	{
+		$first = $this->round('2026-11-15T10:00:00Z', '2026-11-15T10:05:00Z', ['5' => 1, '8' => 1], 2, 6.5, null, null, null);
+		$last = $this->round('2026-11-15T11:00:00Z', '2026-11-15T11:02:00Z', ['8' => 2], 2, 8, '2026-11-15T11:03:00Z', '8', '8');
+		$tasks = collect([
+			$this->task(1, '8', '8', [$first, $last]), $this->task(2, '8', '8', [$first, $last]),
+			$this->task(3, '8', '8', [$last]), $this->task(4, '8', '8', [$last]), $this->task(5, '8', '8', [$last]),
+			$this->task(6, null, null, [$first, $last]), $this->task(7, '8', '8', []),
+		]);
+		$result = $this->stats->build(new Rooms, $tasks);
+		$this->assertSame(2, $result['totals']['revoted']);
+		$this->assertSame(['revoted' => 2, 'total' => 5, 'percent' => 40.0], array_column($result['insights'], 'params', 'key')['revote_share'] ?? null);
+	}
+	public function testHistoricallyOverlappingRoundsAreNotCountedTwice(): void
+	{
+		$first = ['started' => '2026-11-15T09:00:00Z', 'cancelled' => true, 'ended' => '2026-11-15T09:15:00Z'];
+		$last = $this->round('2026-11-15T09:05:00Z', '2026-11-15T09:08:00Z', ['5' => 2], 2, 5, '2026-11-15T09:10:00Z', '5', '5');
+		$result = $this->stats->build(new Rooms, collect([$this->task(1, '5', '5', [$first, $last])]));
+		$this->assertSame(300, $result['tasks'][0]['total_seconds']);
+		$this->assertTrue($result['tasks'][0]['timing_partial']);
+		$this->assertNull($result['totals']['avg_task_seconds']);
+	}
+	public function testApprovalWithoutRevealIsTimedOnlyForAnExplicitSkip(): void
+	{
+		$legacy = $this->round('2026-11-15T10:00:00Z', null, [], 0, null, '2026-11-15T10:05:00Z', '5', '5');
+		$skipped = $this->round('2026-11-15T11:00:00Z', null, [], 0, null, '2026-11-15T11:05:00Z', '0', 'skipped');
+		$result = $this->stats->build(new Rooms, collect([$this->task(1, '5', '5', [$legacy]), $this->task(2, '0', 'skipped', [$skipped])]));
+		$this->assertNull($result['tasks'][0]['total_seconds']);
+		$this->assertTrue($result['tasks'][0]['timing_partial']);
+		$this->assertSame(300, $result['tasks'][1]['voting_seconds']);
+		$this->assertNull($result['tasks'][1]['discussion_seconds']);
 	}
 }

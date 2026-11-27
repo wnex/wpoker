@@ -69,15 +69,15 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 
 | action | Слушатель | Параметры | Кому уходит результат |
 |---|---|---|---|
-| `user.connect` | `UserConnect` | `name`, `uid` | никому напрямую; создаёт запись в `connections`, привязывает uid, обновляет онлайн |
+| `user.connect` | `UserConnect` | `name`, `uid` | никому напрямую; один раз создаёт запись в `connections`, привязывает uid, обновляет онлайн |
 | `room.enter` | `Room\Enter` | `room` (hash), `name`, `uid`, `password` | вошедшему — `room.parameters` (+ `room.vote.you`), комнате — `room.entered.user`, `room.left.user`; при неверном пароле — `room.wait.password` |
 | `room.leave` | `Room\Leave` | `room` (hash) | комнате — `room.left.user` |
-| `room.user.changeName` | `Room\UserChangeName` | `room`, `name` | комнате — `room.user.changeName` |
+| `room.user.changeName` | `Room\UserChangeName` | `room`, `name` | если пользователь в комнате — ей уходит `room.user.changeName`; из «Главной» сохраняется только имя подключения |
 | `room.user.kick` | `Room\UserKick` | `room`, `id` (client_id) | комнате — `room.left.user`, выкинутому — `room.kicked.you` |
 | `room.vote.start` | `Room\VoteStart` | `room` | комнате — `room.vote.start` (только если действие от владельца) |
 | `room.vote` | `Room\Vote` | `room`, `point`, `view` | комнате — `room.vote`; голосующему — `room.vote.you`; затем проверка `server.room.vote.finish` |
 | `room.vote.reset` | `Room\VoteReset` | `room` | комнате — `room.vote.reset` (только владелец) |
-| `room.vote.revote` | `Room\Revote` | `room` | комнате — `room.vote.revote` (проверки владельца **нет**) |
+| `room.vote.revote` | `Room\Revote` | `room` | комнате — `room.vote.revote` (владелец, только после раскрытия) |
 | `room.task.approve` | `Room\TaskApprove` | `id`, `point`, `view` | комнате — `room.task.approve` + уведомление в чате, затем сброс и старт голосования по следующей задаче |
 | `room.task.update.all` | `Room\TaskUpdateAll` | `room`, `tasks[]` (`id`, `order`) | комнате — `room.task.update.all`; при необходимости перезапускает голосование |
 | `room.chat.send` | `Room\ChatSend` | `room`, `message`, `name?` | комнате — `room.chat.message` |
@@ -91,24 +91,26 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 | action | Когда | Данные |
 |---|---|---|
 | `users.online.update` | после подключения и отключения | `quantity` — число активных уникальных uid |
-| `room.parameters` | после успешного входа | `client_id`, `id`, `name`, `users[]`, `isOwner`, `stage`, `hasPassword`, `hasVote`, `task`, `cardset`, `time`, `revealed`, `summary`, `anonymous`, `settings` |
+| `room.parameters` | после успешного входа | `client_id`, `id`, `name`, `users[]`, `isOwner`, `stage`, `hasPassword`, `hasVote`, `task`, `cardset`, `time` (для старых клиентов, начало раунда либо `null`), `clock`, `revealed`, `summary`, `anonymous`, `settings` |
 | `room.entered.user` | о новом участнике | `id`, `name`, `isOwner`, `hasVote` |
 | `room.left.user` | выход, кик, отключение, восстановление сессии | `id` |
 | `room.user.disconnected` | обрыв связи (до таймера удаления) | `id` |
 | `room.kicked.you` | участника вытеснили | — |
 | `room.wait.password` | нужен пароль / пароль неверен | `name`, `wrong` |
 | `room.update` | изменились параметры комнаты | `name`, `cardset`, `hasPassword`, `settings`, `owner_client_id` |
-| `room.vote.start` | начато голосование | `stage`, `task`, `anonymous` |
+| `room.vote.start` | начато голосование | `stage`, `task`, `anonymous`, `clock` |
 | `room.vote` | кто-то поставил оценку | `id` |
 | `room.vote.you` | ваша оценка | `id`, `vote`, `voteView` |
-| `room.vote.final` | проголосовали все | `users[]` с оценками и `summary` (`counts`, `voters`, `average`, `distinct`), `anonymous`. **В анонимном режиме `users[]` приходит без `vote`/`voteView`** |
-| `room.vote.reset` / `room.vote.revote` | сброс / переголосование | `stage`, `task` (для `revote`), `anonymous` (для `revote`) |
+| `room.vote.final` | проголосовали все, либо восстановлен уже раскрытый обычный голос | `users[]` с оценками и `summary` (`counts`, `voters`, `average`, `distinct`), `anonymous`, `clock`. **В анонимном режиме `users[]` приходит без `vote`/`voteView`** |
+| `room.vote.reset` / `room.vote.revote` | сброс / переголосование | сброс без дополнительных полей; `revote`: `stage`, `task`, `anonymous`, `clock` |
 | `room.task.add` / `room.task.update` / `room.task.remove` / `room.task.update.all` / `room.task.approve` | изменения задач | соответствующий объект задачи, `id`, `tasks[]`, `point` + `view` |
 | `room.task.reactions` | кто-то переключил реакцию | `id` (задача), `reactions` (счётчики `код → n`, авторы не раскрываются) |
 | `room.task.reactions.you` | ваши реакции на задачу (только вам) | `id`, `reactions` (массив кодов) |
 | `room.chat.message` | сообщение чата и серверные уведомления | `id`, `author_id`, `author_name`, `message`, `date`, `notification`, `event_key` + `event_params` (для командных событий) |
 | `room.card.shake` | реакция карты | `view` |
 | `room.user.changeName` / `room.user.changeHasVote` | смена имени / права голоса | `id`, `name`, `hasVote` |
+
+`clock` — `null` в ожидании либо `{seconds, running, partial}`: сумма измеренных интервалов задачи на момент отправки (может быть `null`), можно ли продолжать отсчёт по текущей стадии, неполна ли история. Результат и переходы сохраняются под блокировкой строки комнаты; рассылки выполняются после сохранения. `stats.get` дополнительно отдаёт `tasks[].timing_partial`, `tasks[].revealed_rounds`, `totals.incomplete_timing` и `totals.revote_sample`. Поля `idle` оставлены для совместимости и не зависят от длительности.
 
 Серверные сообщения без клиента-инициатора: `server.socket.start|stop|webSocketConnect|close`, `server.online.update`, `server.room.vote.finish`.
 
@@ -120,7 +122,7 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 2. запись помечается `active = false`, участникам уходит `room.user.disconnected`;
 3. по истечении таймера `deleteConnection` удаляет запись, рассылает `room.left.user` и по каждой комнате публикует `server.room.vote.finish`.
 
-Если участник вернулся раньше, `Room\Enter` находит неактивную запись с тем же `uid` в этой комнате, переносит её голос на новое подключение и удаляет старую — поэтому оценка не теряется.
+Если участник вернулся раньше, `Room\Enter` находит неактивную запись с тем же `uid` в этой комнате, переносит голос на новое подключение и удаляет старое. Предыдущее имя используется, если актуальное имя не пришло. Под той же блокировкой комнаты вытесняются другие подключения того же `uid`.
 
 **Важно:** таймер создаётся в конкретном процессе BusinessWorker. Перезапуск шлюза обрывает таймеры, записи останутся с `active = false` до следующего события (`server.socket.stop` при остановке очищает таблицу `connections` целиком).
 
@@ -138,7 +140,6 @@ BusinessWorker  count=2, registerAddress=127.0.0.1:1236, eventHandler=App\Events
 
 - Параметры сообщений не валидируются: отсутствие `params`, `params` без нужных ключей, `id`/`value` в `room.user.toggle.hasVote` приводит к предупреждениям PHP, а не к понятной ошибке. Исключение — новые `stats.get` и `room.reaction.toggle`: они проверяют наличие полей и молча выходят.
 - Группа `room:<hash>` поддерживается, но не используется при рассылке (см. выше).
-- `room.vote` не проверяет стадию комнаты: голос принимается и после раскрытия (снимок раунда при этом не перезаписывается — см. `rooms-tasks.md`).
 
 Подробности проблем и рисков — в `../TECHNICAL_DEBT.md`; сценарии — в `../workflows/`.
 

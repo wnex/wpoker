@@ -1,41 +1,26 @@
 <?php
 namespace App\Listeners\Room;
 
-use App\Repositories\RoomsRepositoryInterface as RoomsRepInt;
+use App\Enums\StagesOfRoom;
+use App\Listeners\SocketListeners;
+use App\Models\Rooms;
 
-class VoteStart
+class VoteStart extends SocketListeners
 {
-	/** @var RoomsRepInt */
-	private $rooms;
-
-	public function __construct(RoomsRepInt $rooms)
-	{
-		$this->rooms = $rooms;
-	}
-
 	/**
-	 * Старт голосования
-	 * 
-	 * @param  array{room: string}  $data
-	 * @param  string $client_id
-	 * @return void
+	 * @param array{room: string} $data
+	 * @param string $client_id
 	 */
-	public function handle($data, $client_id)
+	public function handle($data, $client_id): void
 	{
-		$room = $this->rooms->first(['hash' => $data['room']]);
-		if (is_null($room)) return;
+		$payload = Rooms::withLockedRoom($data['room'], function (Rooms $room) use ($client_id) {
+			if ($room->stage !== StagesOfRoom::wait || !$room->clientIsOwner($client_id)) return null;
 
-		if ($room->clientIsOwner($client_id)) {
 			$task = $room->startVoteRound();
-			$room->touch();
-
-			$this->rooms->sendToRoom($data['room'], [
-				'action' => 'room.vote.start',
-				'stage' => $room->stage,
-				'task' => $task,
-				'anonymous' => $room->roundIsAnonymous(),
-			]);
+			return $room->voteStartedPayload($task);
+		});
+		if ($payload !== null) {
+			$this->rooms->sendToRoom($data['room'], ['action' => 'room.vote.start', ...$payload]);
 		}
 	}
-
 }

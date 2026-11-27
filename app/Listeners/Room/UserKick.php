@@ -2,6 +2,7 @@
 namespace App\Listeners\Room;
 
 use App\Models\Connections;
+use App\Models\Rooms;
 use App\Listeners\SocketListeners;
 
 class UserKick extends SocketListeners
@@ -15,23 +16,14 @@ class UserKick extends SocketListeners
 	 */
 	public function handle($data, $client_id)
 	{
-		$room = $this->rooms->first(['hash' => $data['room']]);
-		if (is_null($room)) return;
+		$kicked = Rooms::withLockedRoom($data['room'], function (Rooms $room) use ($data, $client_id) {
+			if (!$room->clientIsOwner($client_id)) return false;
+			return Connections::where('room_id', $room->hash)->where('id', $data['id'])->update(['room_id' => '']);
+		});
+		if (!$kicked) return;
 
-		if ($room->clientIsOwner($client_id)) {
-			Connections::where('room_id', $data['room'])->where('id', $data['id'])->update(['room_id' => '']);
-
-			$this->rooms->sendToRoom($data['room'], [
-				'action' => 'room.left.user',
-				'id' => $data['id'],
-			]);
-
-			$this->sendToAll([
-				'action' => 'room.kicked.you',
-			], [$data['id']]);
-
-			$this->event->dispatch('server.room.vote.finish', [$data['room']]);
-		}
+		$this->rooms->sendToRoom($data['room'], ['action' => 'room.left.user', 'id' => $data['id']]);
+		$this->sendToAll(['action' => 'room.kicked.you'], [$data['id']]);
+		$this->event->dispatch('server.room.vote.finish', [$data['room']]);
 	}
-
 }

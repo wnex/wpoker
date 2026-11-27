@@ -129,7 +129,7 @@
 
 		methods: {
 			vote(point, view) {
-				if (this.editing) {
+				if (this.editing || !this.socket.isOpen()) {
 					return false;
 				}
 

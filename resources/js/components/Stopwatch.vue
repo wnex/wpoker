@@ -1,89 +1,43 @@
 <template>
-	<div>
-		{{ hours ? hours + ' : ' : '' }} 
-		{{ minutes | zeroPad }} :
-		{{ seconds | zeroPad }}
-	</div>
+	<div class="stopwatch" :title="clock && clock.partial ? $t('stats.clock_partial') : null">{{ display }}</div>
 </template>
 
 <script>
-	export default {
-		data: () => ({
-			animateFrame: 0,
-			nowTime: 0,
-			diffTime: 0,
-			startTime: 0,
-			isRunning: false,
-		}),
+export default {
+	props: { clock: { type: Object, default: null } },
 
-		mounted: function() {
-			
+	data: () => ({ elapsed: null, interval: null }),
+
+	watch: {
+		clock: {
+			immediate: true,
+			handler(clock) {
+				clearInterval(this.interval);
+				this.interval = null;
+				this.elapsed = clock?.seconds ?? null;
+				if (clock?.running && this.elapsed !== null) {
+					const received = performance.now();
+					this.interval = setInterval(() => {
+						this.elapsed = clock.seconds + Math.floor((performance.now() - received) / 1000);
+					}, 250);
+				}
+			},
 		},
+	},
 
-		methods: {
-			// 現在時刻から引数に渡した数値を startTime に代入
-			setSubtractStartTime: function (time) {
-				var time = typeof time !== 'undefined' ? time : 0;
-				this.startTime = Math.floor(performance.now() - time);
-			},
-			// タイマーをスタートさせる
-			startTimer: function (time) {
-				// loop()内で this の値が変更されるので退避
-				var vm = this;
-				vm.diffTime = typeof time !== 'undefined' ? time : 0;
-				//console.log(this);
-				//alert(timer0.innerText);
-				vm.setSubtractStartTime(vm.diffTime);
-				// ループ処理
-				(function loop() {
-					vm.nowTime = Math.floor(performance.now());
-					vm.diffTime = vm.nowTime - vm.startTime;
-					vm.animateFrame = requestAnimationFrame(loop);
-				}());
-				vm.isRunning = true;
-				//alert(innerText);
-			},
-			// タイマーを停止させる
-			stopTimer: function () {
-				this.isRunning = false;
-				cancelAnimationFrame(this.animateFrame);
-			},
-			// 初期化
-			clearAll: function () {
-				this.startTime = 0;
-				this.nowTime = 0;
-				this.diffTime = 0;
-				this.stopTimer();
-				this.animateFrame = 0;
-			}
+	beforeDestroy() {
+		clearInterval(this.interval);
+	},
+
+	computed: {
+		display() {
+			if (this.elapsed === null) return '—';
+			const hours = Math.floor(this.elapsed / 3600);
+			const minutes = Math.floor(this.elapsed / 60) % 60;
+			const seconds = this.elapsed % 60;
+			const time = [minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':');
+			return (this.clock.partial ? '≥ ' : '') + (hours > 0 ? hours + ':' : '') + time;
 		},
-
-		computed: {
-			// 時間を計算
-			hours: function () {
-				return Math.floor(this.diffTime / 1000 / 60 / 60);
-			},
-			// 分数を計算 (60分になったら0分に戻る)
-			minutes: function () {
-				return Math.floor(this.diffTime / 1000 / 60) % 60;
-			},
-			// 秒数を計算 (60秒になったら0秒に戻る)
-			seconds: function () {
-				return Math.floor(this.diffTime / 1000) % 60;
-			},
-			// ミリ数を計算 (1000ミリ秒になったら0ミリ秒に戻る)
-			milliSeconds: function () {
-				return Math.floor(this.diffTime % 1000);
-			}
-		},
-
-		filters: {
-		    // ゼロ埋めフィルタ 引数に桁数を入力する
-		    // ※ String.prototype.padStart() は IEじゃ使えない
-		    zeroPad: function (value, num) {
-		        var num = typeof num !== 'undefined' ? num : 2;
-		        return value.toString().padStart(num, "0");
-		    }
-		}
-	}
+	},
+}
 </script>

@@ -42,7 +42,7 @@ sequenceDiagram
 
 ## 2. Вход в комнату
 
-Точка входа: `Room.vue` при подключении сокета (`socket.onOpen → enterRoom`) или при переходе между комнатами (`beforeRouteUpdate`). Отправляется событие `room.enter {room, name, uid, password}`.
+Точка входа: `Room.vue` при подключении сокета (`socket.onOpen → enterRoom`) или при переходе между комнатами (`beforeRouteUpdate`). На первом соединении и при переподключении `App.vue` отправляет `user.connect` раньше входа; оба сообщения читают актуальную cookie `username`. При переходе между комнатами сначала отправляется `room.leave` для старой комнаты, затем `room.enter {room, name, uid, password}` для новой.
 
 ```mermaid
 sequenceDiagram
@@ -64,14 +64,14 @@ sequenceDiagram
   else доступ разрешён
     E->>DB: искать неактивное подключение того же uid в комнате
     opt найдено (переподключение)
-      E->>DB: перенести vote на новое подключение, удалить старое
+      E->>DB: перенести vote; при отсутствии актуального имени взять прежнее; удалить старое
       E->>Others: room.left.user (старый client_id)
     end
     E->>DB: убрать из комнаты другие подключения этого uid
     E->>Others: room.left.user (для каждого) + room.kicked.you (им самим)
-    E->>DB: connections.room_id = hash
+    E->>DB: сохранить connections.room_id и нормализованное имя
     E->>Others: room.entered.user {id, name, isOwner, hasVote}
-    E-->>C: room.parameters {id, name, users, isOwner, stage, hasPassword, task, cardset, time, revealed, summary, anonymous, settings}
+    E-->>C: room.parameters {id, name, users, isOwner, stage, hasPassword, task, cardset, clock, time, revealed, summary, anonymous, settings}
     opt голос уже был (переподключение проголосовавшего)
       E->>Others: room.vote {id}
       E-->>C: room.vote.you {vote, voteView}
@@ -89,9 +89,9 @@ sequenceDiagram
 | Пароль введён неверно 3 раза | клиент сам уходит на главную (`enterCountWrongPassword > 2`) |
 | Пользователь нажал «Отмена» в prompt | клиент уходит на главную |
 | Тот же `uid` уже в комнате с другого устройства | прежнее подключение выкидывается: комната получает `room.left.user`, само подключение — `room.kicked.you` |
-| Тот же `uid` вернулся в течение 60/600 секунд | голос восстанавливается, старая запись удаляется |
+| Тот же `uid` вернулся в течение 60/600 секунд | голос восстанавливается, старая запись удаляется; имя берётся из cookie либо из прежней записи |
 | Владелец входит | `isOwner: true` независимо от пароля (`room.owner === uid`) |
-| Раунд уже раскрыт, участник вошёл заново | в `room.parameters` приходят `revealed: true` и агрегат `summary`, клиент открывает стадию «результаты»; в анонимном режиме агрегат есть, а чужих оценок в `users[]` нет |
+| Раунд уже раскрыт, участник вошёл заново | в `room.parameters` приходят `revealed: true` и агрегат `summary`, стадию `result` и `clock` с фактически накопленным временем; клиент открывает результаты; в анонимном режиме агрегат есть, а чужих оценок в `users[]` нет |
 
 ## 3. Выход и обрыв связи
 

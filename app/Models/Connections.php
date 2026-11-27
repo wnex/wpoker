@@ -44,6 +44,20 @@ class Connections extends Model {
 
 	protected $keyType = 'string';
 
+	public $incrementing = false;
+
+	/** Normalize the display name to the connections.name (VARCHAR(150)) limit. */
+	public static function normalizeName($name): string {
+		if (!is_string($name)) return '';
+
+		$edgeSpace = '/^[\s\p{Z}\x{FEFF}]+|[\s\p{Z}\x{FEFF}]+$/u';
+		$name = preg_replace($edgeSpace, '', $name) ?? '';
+		$name = preg_replace($edgeSpace, '', mb_substr($name, 0, 150)) ?? '';
+		if (in_array(mb_strtolower($name), ['no name', '[no name]', '[без имени]'], true)) return '';
+
+		return $name;
+	}
+
 	/**
 	 * @return void
 	 */

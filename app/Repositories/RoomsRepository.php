@@ -47,13 +47,11 @@ class RoomsRepository implements RoomsRepositoryInterface {
 	 */
 	public function update($params)
 	{
-		$room = $this->first(['id' => $params['id']]);
+		$hash = $this->first(['id' => $params['id']])?->hash;
+		if ($hash === null) return null;
 
-		if (is_null($room)) {
-			return null;
-		}
-
-		if ($room->isOwner($params['owner'])) {
+		$result = Rooms::withLockedRoom($hash, function (Rooms $room) use ($params) {
+			if (!$room->isOwner($params['owner'])) return null;
 			if (isset($params['name'])) {
 				$room->name = $params['name'];
 			}
@@ -67,7 +65,10 @@ class RoomsRepository implements RoomsRepositoryInterface {
 			}
 
 			if (isset($params['settings'])) {
-				$room->settings = array_merge(is_array($room->settings) ? $room->settings : [], (array) $params['settings']);
+
+				$settings = (array) $params['settings'];
+				unset($settings['anonymous_active']);
+				$room->settings = array_merge(is_array($room->settings) ? $room->settings : [], $settings);
 			}
 
 			if (isset($params['owner_client_id'])) {
@@ -79,17 +80,21 @@ class RoomsRepository implements RoomsRepositoryInterface {
 
 			$room->save();
 
-			$this->sendToRoom($room->hash, [
-				'action' => 'room.update',
-				'name' => $room->name,
-				'cardset' => $room->cardset,
-				'hasPassword' => $room->hasPassword,
-				'settings' => is_array($room->settings) ? $room->settings : [],
-				'owner_client_id' => Connections::where('uid', $room->owner)->where('room_id', $room->hash)->firstOrNew()->id,
-			]);
+			return [$room, Connections::where('uid', $room->owner)->where('room_id', $room->hash)->value('id')];
+		});
+		if ($result === null) return null;
 
-			return $room;
-		}
+		[$room, $ownerId] = $result;
+		$this->sendToRoom($room->hash, [
+			'action' => 'room.update',
+			'name' => $room->name,
+			'cardset' => $room->cardset,
+			'hasPassword' => $room->hasPassword,
+			'settings' => is_array($room->settings) ? $room->settings : [],
+			'owner_client_id' => $ownerId,
+		]);
+
+		return $room;
 	}
 
 	/**
